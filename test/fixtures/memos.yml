@@ -1,0 +1,28 @@
+cloud_text:
+  user: one
+  title: Grocery list
+  category: Personal
+  tags:
+    - food
+    - shopping
+  summary: Things to buy at the store
+  privacy_mode: cloud
+  content_type: text
+  text_content: Milk, eggs, bread
+  image_urls: []
+  document_urls: []
+  link_urls: []
+  metadata: {}
+
+local_voice:
+  user: one
+  title: Private idea
+  category: Idea
+  tags:
+    - private
+  privacy_mode: local
+  content_type: voice
+  image_urls: []
+  document_urls: []
+  link_urls: []
+  metadata: {}
