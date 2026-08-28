@@ -1,0 +1,64 @@
+<%= form_with model: memo, class: "space-y-4", data: { controller: "recorder", recorder_privacy_mode_value: memo.privacy_mode } do |f| %>
+  <% if memo.errors.any? %>
+    <div class="bg-red-50 text-red-700 p-3 rounded">
+      <h2 class="font-semibold"><%= pluralize(memo.errors.count, "error") %> prohibited this memo from being saved:</h2>
+      <ul class="list-disc list-inside">
+        <% memo.errors.each do |error| %>
+          <li><%= error.full_message %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <fieldset class="border rounded p-3">
+    <legend class="font-medium px-1">Privacy mode</legend>
+    <div class="flex gap-4">
+      <label class="flex items-center gap-2">
+        <%= f.radio_button :privacy_mode, "cloud", data: { recorder_target: "privacyRadio" } %>
+        Cloud (server transcribes &amp; organizes)
+      </label>
+      <label class="flex items-center gap-2">
+        <%= f.radio_button :privacy_mode, "local", data: { recorder_target: "privacyRadio" } %>
+        Full Privacy (on-device only)
+      </label>
+    </div>
+  </fieldset>
+
+  <div>
+    <%= f.label :content_type, class: "block text-sm font-medium" %>
+    <%= f.select :content_type, Memo.content_types.keys.map { |k| [k.humanize, k] }, {}, class: "border rounded p-2 w-full" %>
+  </div>
+
+  <div>
+    <div class="border rounded p-3">
+      <p class="text-sm text-gray-500 mb-2">Voice capture</p>
+      <div class="flex gap-2 mb-2">
+        <button type="button" data-action="recorder#start" data-recorder-target="startButton" class="px-3 py-2 bg-red-600 text-white rounded">Record</button>
+        <button type="button" data-action="recorder#stop" data-recorder-target="stopButton" class="px-3 py-2 bg-gray-600 text-white rounded" disabled>Stop</button>
+      </div>
+      <p data-recorder-target="status" class="text-sm text-gray-500">Idle</p>
+      <audio data-recorder-target="preview" controls class="w-full mt-2 hidden"></audio>
+      <!-- Populated with the recorded Blob (cloud mode only) before submit -->
+      <input type="file" name="memo[audio]" data-recorder-target="fileInput" class="hidden" accept="audio/*">
+    </div>
+  </div>
+
+  <div>
+    <%= f.label :title, class: "block text-sm font-medium" %>
+    <%= f.text_field :title, class: "border rounded p-2 w-full" %>
+  </div>
+
+  <div>
+    <%= f.label :category, class: "block text-sm font-medium" %>
+    <%= f.text_field :category, class: "border rounded p-2 w-full" %>
+  </div>
+
+  <div>
+    <%= f.label :text_content, "Text", class: "block text-sm font-medium" %>
+    <%= f.text_area :text_content, rows: 4, class: "border rounded p-2 w-full" %>
+  </div>
+
+  <div>
+    <%= f.submit class: "px-4 py-2 bg-blue-600 text-white rounded" %>
+  </div>
+<% end %>
