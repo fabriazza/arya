@@ -48,6 +48,16 @@ gem "thruster", require: false
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 1.2"
 
+# Unified interface for LLM chat + embeddings (OpenAI/Anthropic/etc.) [https://github.com/crmne/ruby_llm]
+gem "ruby_llm"
+
+# HTTP client used for direct REST calls not covered by ruby_llm (e.g. Groq audio transcription)
+gem "faraday"
+gem "faraday-multipart"
+
+# Loads environment variables from .env in development/test
+gem "dotenv-rails", groups: %i[development test]
+
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
   gem "debug", platforms: %i[ mri windows ], require: "debug/prelude"
@@ -71,4 +81,7 @@ group :test do
   # Use system testing [https://guides.rubyonrails.org/testing.html#system-testing]
   gem "capybara"
   gem "selenium-webdriver"
+
+  # Stub external HTTP calls (Groq/OpenAI) in tests [https://github.com/bblimke/webmock]
+  gem "webmock"
 end
