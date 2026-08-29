@@ -21,9 +21,11 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     audio = fixture_file_upload("test_audio.webm", "audio/webm")
 
     assert_difference("Memo.count") do
-      post memos_url, params: {
-        memo: { audio: audio, title: "Voice idea", content_type: "voice", privacy_mode: "cloud" }
-      }
+      assert_enqueued_with(job: TranscribeJob) do
+        post memos_url, params: {
+          memo: { audio: audio, title: "Voice idea", content_type: "voice", privacy_mode: "cloud" }
+        }
+      end
     end
 
     memo = Memo.order(:created_at).last
@@ -33,18 +35,35 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to memo_url(memo)
   end
 
+  test "creates a cloud text memo and enqueues CategorizeJob directly (no transcription needed)" do
+    sign_in @user
+
+    assert_difference("Memo.count") do
+      assert_enqueued_with(job: CategorizeJob) do
+        post memos_url, params: {
+          memo: {
+            title: "Cloud note", content_type: "text", privacy_mode: "cloud",
+            text_content: "already typed text"
+          }
+        }
+      end
+    end
+  end
+
   test "creates a local (Full Privacy) memo with metadata only, no server-side content" do
     sign_in @user
 
     assert_difference("Memo.count") do
-      post memos_url, params: {
-        memo: {
-          title: "Private thought",
-          content_type: "text",
-          privacy_mode: "local",
-          text_content: "kept on device"
+      assert_no_enqueued_jobs do
+        post memos_url, params: {
+          memo: {
+            title: "Private thought",
+            content_type: "text",
+            privacy_mode: "local",
+            text_content: "kept on device"
+          }
         }
-      }
+      end
     end
 
     memo = Memo.order(:created_at).last
