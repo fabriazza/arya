@@ -36,7 +36,7 @@ class MemosController < ApplicationController
   def memo_params
     params.expect(
       memo: [
-        :title, :category, :summary, :privacy_mode, :content_type, :text_content,
+        :id, :title, :category, :summary, :privacy_mode, :content_type, :text_content,
         tags: [], link_urls: []
       ]
     )

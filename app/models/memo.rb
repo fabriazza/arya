@@ -46,9 +46,27 @@ class Memo < ApplicationRecord
   validates :content_type, presence: true
   validates :privacy_mode, presence: true
 
+  # Phase 4: the local-mode on-device bridge flow generates the memo's uuid
+  # client-side (before any Rails request) so sandbox file paths are stable
+  # from the first native write - see PLAN.md "Local content & sequencing".
+  # `MemosController#create` permits a client-supplied `id`; guard against a
+  # PK collision here (which would otherwise raise a DB-level uniqueness
+  # error instead of a normal validation failure). Malformed uuid strings
+  # don't need a separate check - ActiveRecord's uuid column type already
+  # casts anything that isn't valid uuid syntax to nil, so the DB just
+  # generates a fresh id for it instead of erroring.
+  validate :id_not_already_taken, on: :create
+
   # Local-mode memos must never carry raw content server-side; only
   # metadata (title, category, tags, summary) may be synced (spec section 3).
   validate :no_attachments_when_local
+
+  # Spec section 3, Mode A step 4 explicitly calls raw transcript/typed text
+  # "sensitive content" alongside audio/image/document files - it must never
+  # leave the device either. Phase 4's on-device bridge components never
+  # populate `text_content` for local-mode submits, but this is enforced
+  # server-side too as defense-in-depth (independent of client behavior).
+  validate :no_text_content_when_local
 
   after_commit :refresh_attachment_urls, on: [ :create, :update ], if: :cloud?
 
@@ -81,5 +99,19 @@ class Memo < ApplicationRecord
     if audio.attached? || images.attached? || documents.attached?
       errors.add(:base, "local (Full Privacy) memos must not store raw content on the server")
     end
+  end
+
+  def no_text_content_when_local
+    return unless local?
+
+    if text_content.present?
+      errors.add(:base, "local (Full Privacy) memos must not store raw text content on the server")
+    end
+  end
+
+  def id_not_already_taken
+    return if id.blank?
+
+    errors.add(:id, "has already been taken") if Memo.exists?(id: id)
   end
 end
