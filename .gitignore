@@ -48,6 +48,7 @@
 # Android (Phase 4) - machine-specific SDK path + Gradle build outputs.
 /android/local.properties
 /android/**/build/
+/android/**/.cxx/
 /android/.gradle/
 /android/.idea/
 /android/*/build/
