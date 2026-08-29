@@ -1,4 +1,4 @@
-package dev.neomind.neomind.bridge
+package dev.arya.arya.bridge
 
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
@@ -7,8 +7,8 @@ import dev.hotwire.core.bridge.BridgeComponent
 import dev.hotwire.core.bridge.BridgeDelegate
 import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
-import dev.neomind.neomind.ondevice.LocalMemoStorage
-import dev.neomind.neomind.ondevice.OcrWrapper
+import dev.arya.arya.ondevice.LocalMemoStorage
+import dev.arya.arya.ondevice.OcrWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -52,7 +52,7 @@ class ImagePickerComponent(
 
         val activity = delegate.destination.fragment.requireActivity() as FragmentActivity
         val launcher = activity.activityResultRegistry.register(
-            "neomind-image-picker-${UUID.randomUUID()}",
+            "arya-image-picker-${UUID.randomUUID()}",
             ActivityResultContracts.PickVisualMedia()
         ) { uri -> handlePicked(data.memoId, uri) }
 

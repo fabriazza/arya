@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import android.content.Context
 import com.arm.aichat.AiChat

@@ -1,7 +1,7 @@
 # Vendored native ML sources (Phase 4)
 
 Plain vendored copies (not git submodules) of the subset of two upstream C/C++
-projects needed to build NeoMind's on-device STT/LLM bridge components (see
+projects needed to build Arya's on-device STT/LLM bridge components (see
 PLAN.md's Android section). Pruned to just the directories their own
 `CMakeLists.txt` actually needs when built as a subdirectory (not
 standalone) - no tests/tools/examples/docs/models.

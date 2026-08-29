@@ -25,7 +25,7 @@
 #endif
 #endif
 
-// NeoMind patch: `__android_log_is_loggable` requires API 30+ (our
+// Arya patch: `__android_log_is_loggable` requires API 30+ (our
 // minSdk is 26) - replaced with an equivalent compile-time-threshold
 // check instead of the runtime API. See android/third_party/README.md.
 static inline int ai_should_log(int prio) {

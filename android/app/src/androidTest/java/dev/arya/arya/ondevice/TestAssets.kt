@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File

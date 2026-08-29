@@ -1,18 +1,18 @@
-package dev.neomind.neomind
+package dev.arya.arya
 
 import android.app.Application
 import dev.hotwire.core.bridge.BridgeComponentFactory
 import dev.hotwire.core.config.Hotwire
 import dev.hotwire.navigation.config.registerBridgeComponents
-import dev.neomind.neomind.bridge.DocumentPickerComponent
-import dev.neomind.neomind.bridge.ImagePickerComponent
-import dev.neomind.neomind.bridge.LocalCategorizerComponent
-import dev.neomind.neomind.bridge.RecorderComponent
+import dev.arya.arya.bridge.DocumentPickerComponent
+import dev.arya.arya.bridge.ImagePickerComponent
+import dev.arya.arya.bridge.LocalCategorizerComponent
+import dev.arya.arya.bridge.RecorderComponent
 
 // Registers the Phase 4 bridge components at app startup - see PLAN.md
 // Phase 4. Kotlin equivalent of iOS's
 // `Hotwire.registerBridgeComponents([...])` call in AppDelegate.swift.
-class NeoMindApplication : Application() {
+class AryaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 

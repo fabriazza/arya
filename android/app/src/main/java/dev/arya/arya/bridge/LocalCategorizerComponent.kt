@@ -1,11 +1,11 @@
-package dev.neomind.neomind.bridge
+package dev.arya.arya.bridge
 
 import dev.hotwire.core.bridge.BridgeComponent
 import dev.hotwire.core.bridge.BridgeDelegate
 import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
-import dev.neomind.neomind.ondevice.Categorization
-import dev.neomind.neomind.ondevice.LlmWrapper
+import dev.arya.arya.ondevice.Categorization
+import dev.arya.arya.ondevice.LlmWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

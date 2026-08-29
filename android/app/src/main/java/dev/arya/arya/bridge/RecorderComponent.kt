@@ -1,13 +1,13 @@
-package dev.neomind.neomind.bridge
+package dev.arya.arya.bridge
 
 import androidx.fragment.app.Fragment
 import dev.hotwire.core.bridge.BridgeComponent
 import dev.hotwire.core.bridge.BridgeDelegate
 import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
-import dev.neomind.neomind.ondevice.AudioRecorder
-import dev.neomind.neomind.ondevice.LocalMemoStorage
-import dev.neomind.neomind.ondevice.WhisperWrapper
+import dev.arya.arya.ondevice.AudioRecorder
+import dev.arya.arya.ondevice.LocalMemoStorage
+import dev.arya.arya.ondevice.WhisperWrapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

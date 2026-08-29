@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "NeoMind"
+rootProject.name = "Arya"
 include(":app", ":whisper", ":aichat")

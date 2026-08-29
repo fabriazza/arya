@@ -5,7 +5,7 @@
 # checkout and locates WHISPER_LIB_DIR via relative-path counting; here it
 # points at the vendored copy in android/third_party/whisper_cpp (see that
 # directory's README). Also dropped the runtime-detected armeabi-v7a/
-# arm64 fp16 variant targets - NeoMind only ships arm64-v8a (see app's
+# arm64 fp16 variant targets - Arya only ships arm64-v8a (see app's
 # build.gradle.kts abiFilters), so a single "whisper" target is enough.
 cmake_minimum_required(VERSION 3.22)
 

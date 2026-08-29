@@ -5,7 +5,7 @@
 // decodeWaveFile feeds WhisperWrapper, encodeWaveFile is used by our own
 // AudioRecorder.kt (AudioRecord-based capture, MediaRecorder has no raw
 // WAV output format).
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import java.io.ByteArrayOutputStream
 import java.io.File

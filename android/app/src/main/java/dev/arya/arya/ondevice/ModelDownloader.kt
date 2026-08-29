@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import android.content.Context
 import java.io.File
@@ -9,7 +9,7 @@ import java.net.URL
  * On-demand model download for the two on-device ML models (spec section 9:
  * "app must handle downloads transparently") - unlike iOS's WhisperKit/
  * LLM.swift (which both auto-download), whisper.cpp's and llama.cpp's
- * Android JNI bindings only accept a local file path, so NeoMind has to
+ * Android JNI bindings only accept a local file path, so Arya has to
  * fetch+cache the files itself. Downloads once into app-private storage
  * (`filesDir/models/`), reused on every subsequent app launch.
  */

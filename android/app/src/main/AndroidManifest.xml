@@ -8,11 +8,11 @@
     <uses-permission android:name="android.permission.CAMERA" />
 
     <application
-        android:name=".NeoMindApplication"
+        android:name=".AryaApplication"
         android:allowBackup="true"
-        android:label="NeoMind"
+        android:label="Arya"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:theme="@style/Theme.NeoMind">
+        android:theme="@style/Theme.Arya">
 
         <activity
             android:name=".MainActivity"

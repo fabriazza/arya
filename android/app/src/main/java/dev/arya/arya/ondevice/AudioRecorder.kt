@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 // Adapted from ggml-org/whisper.cpp's
 // examples/whisper.android/app/src/main/java/com/whispercppdemo/recorder/Recorder.kt

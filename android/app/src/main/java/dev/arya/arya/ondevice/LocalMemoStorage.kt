@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import android.content.Context
 import java.io.File
@@ -18,7 +18,7 @@ import java.io.File
  */
 object LocalMemoStorage {
     private fun memoDirectory(context: Context, memoId: String): File {
-        val dir = File(File(context.filesDir, "NeoMindMemos"), memoId)
+        val dir = File(File(context.filesDir, "AryaMemos"), memoId)
         dir.mkdirs()
         return dir
     }

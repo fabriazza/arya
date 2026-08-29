@@ -1,4 +1,4 @@
-package dev.neomind.neomind
+package dev.arya.arya
 
 import android.os.Bundle
 import android.view.View
@@ -26,7 +26,7 @@ class MainActivity : HotwireActivity() {
     override fun navigatorConfigurations() = listOf(
         NavigatorConfiguration(
             name = "main",
-            startLocation = BuildConfig.NEOMIND_SERVER_URL,
+            startLocation = BuildConfig.ARYA_SERVER_URL,
             navigatorHostId = R.id.main_nav_host
         )
     )

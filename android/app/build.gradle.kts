@@ -4,12 +4,12 @@ plugins {
 }
 
 android {
-    namespace = "dev.neomind.neomind"
+    namespace = "dev.arya.arya"
     compileSdk = 36
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "dev.neomind.neomind"
+        applicationId = "dev.arya.arya"
         minSdk = 28
         targetSdk = 36
         versionCode = 1
@@ -19,11 +19,11 @@ android {
 
         // Rails dev server base URL - see PLAN.md "Base URL" / README
         // "Mobile shells". 10.0.2.2 is the emulator's host-loopback alias;
-        // override via -PneoMindServerUrl=... for a real device on your
+        // override via -PAryaServerUrl=... for a real device on your
         // LAN (see README).
-        val serverUrl = (project.findProperty("neoMindServerUrl") as String?)
+        val serverUrl = (project.findProperty("AryaServerUrl") as String?)
             ?: "http://10.0.2.2:3000"
-        buildConfigField("String", "NEOMIND_SERVER_URL", "\"$serverUrl\"")
+        buildConfigField("String", "ARYA_SERVER_URL", "\"$serverUrl\"")
     }
 
     buildFeatures {

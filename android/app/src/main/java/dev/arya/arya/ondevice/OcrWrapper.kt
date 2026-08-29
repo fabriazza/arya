@@ -1,4 +1,4 @@
-package dev.neomind.neomind.ondevice
+package dev.arya.arya.ondevice
 
 import android.graphics.BitmapFactory
 import com.google.mlkit.vision.common.InputImage

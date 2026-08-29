@@ -95,7 +95,7 @@ class WhisperContext private constructor(private var ptr: Long) {
 private class WhisperLib {
     companion object {
         init {
-            // NeoMind patch: our CMakeLists.txt (android/whisper/src/main/cpp/whisper/)
+            // Arya patch: our CMakeLists.txt (android/whisper/src/main/cpp/whisper/)
             // only builds a single "whisper" target, not upstream's runtime-
             // detected "whisper_vfpv4"/"whisper_v8fp16_va" variants (dropped
             // for simplicity - single arm64-v8a target only, see that
