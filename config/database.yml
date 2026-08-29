@@ -23,13 +23,13 @@ default: &default
 development:
   primary:
     <<: *default
-    database: neomind_development
+    database: arya_development
 
     # The specified database role being used to connect to PostgreSQL.
     # To create additional roles in PostgreSQL see `$ createuser --help`.
     # When left blank, PostgreSQL will use the default role. This is
     # the same name as the operating system user running Rails.
-    #username: neomind
+    #username: arya
 
     # The password associated with the PostgreSQL role (username).
     #password:
@@ -55,7 +55,7 @@ development:
   # setup below so dev exercises the same multi-db Active Job path.
   queue:
     <<: *default
-    database: neomind_development_queue
+    database: arya_development_queue
     migrations_paths: db/queue_migrate
 
 # Warning: The database defined as "test" will be erased and
@@ -63,7 +63,7 @@ development:
 # Do not set this db to the same as development or production.
 test:
   <<: *default
-  database: neomind_test
+  database: arya_test
 
 # As with config/credentials.yml, you never want to store sensitive information,
 # like your database password, in your source code. If your source code is
@@ -94,18 +94,18 @@ test:
 production:
   primary: &primary_production
     <<: *default
-    database: neomind_production
-    username: neomind
-    password: <%= ENV["NEOMIND_DATABASE_PASSWORD"] %>
+    database: arya_production
+    username: arya
+    password: <%= ENV["ARYA_DATABASE_PASSWORD"] %>
   cache:
     <<: *primary_production
-    database: neomind_production_cache
+    database: arya_production_cache
     migrations_paths: db/cache_migrate
   queue:
     <<: *primary_production
-    database: neomind_production_queue
+    database: arya_production_queue
     migrations_paths: db/queue_migrate
   cable:
     <<: *primary_production
-    database: neomind_production_cable
+    database: arya_production_cable
     migrations_paths: db/cable_migrate
