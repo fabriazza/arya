@@ -1,0 +1,1 @@
+class CategorizationError < StandardError; end

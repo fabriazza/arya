@@ -1,0 +1,1 @@
+class EmbeddingError < StandardError; end
