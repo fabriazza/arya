@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_08_28_175200) do
+ActiveRecord::Schema[8.1].define(version: 2026_08_28_182243) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -49,10 +49,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_28_175200) do
     t.integer "content_type", default: 0, null: false
     t.datetime "created_at", null: false
     t.jsonb "document_urls", default: [], null: false
+    t.vector "embedding", limit: 1536
     t.jsonb "image_urls", default: [], null: false
     t.jsonb "link_urls", default: [], null: false
     t.jsonb "metadata", default: {}, null: false
     t.integer "privacy_mode", default: 0, null: false
+    t.integer "processing_status", default: 0, null: false
     t.text "summary"
     t.jsonb "tags", default: [], null: false
     t.text "text_content"
@@ -62,6 +64,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_28_175200) do
     t.index ["category"], name: "index_memos_on_category"
     t.index ["content_type"], name: "index_memos_on_content_type"
     t.index ["privacy_mode"], name: "index_memos_on_privacy_mode"
+    t.index ["processing_status"], name: "index_memos_on_processing_status"
     t.index ["tags"], name: "index_memos_on_tags", using: :gin
     t.index ["user_id"], name: "index_memos_on_user_id"
   end

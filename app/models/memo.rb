@@ -16,6 +16,26 @@ class Memo < ApplicationRecord
     mixed: 5
   }, default: :text
 
+  # Cloud-mode async pipeline (Phase 3, Deliverable 3):
+  # pending -> transcribing (voice only) -> categorizing -> generating_embedding -> done
+  # A job that errors (e.g. missing API key) sets `failed` + `metadata["error"]`
+  # instead of raising past the queue. Local-mode memos never leave `pending`
+  # here - their processing happens on-device (Phase 4/5), not via these jobs.
+  # NOTE: intentionally not named `embedding` - that would collide with the
+  # `embedding` vector column's own generated `embedding?` / `embedding` methods.
+  enum :processing_status, {
+    pending: 0,
+    transcribing: 1,
+    categorizing: 2,
+    generating_embedding: 3,
+    done: 4,
+    failed: 5
+  }, default: :pending
+
+  # Cloud-mode semantic search (spec section 6): nearest-neighbor lookups
+  # over the `embedding` column via pgvector (see `neighbor` gem).
+  has_neighbors :embedding
+
   # Cloud-mode content storage. For local-mode memos these are never
   # attached server-side — the raw content stays exclusively on the device
   # (spec section 3, Mode A step 4).
