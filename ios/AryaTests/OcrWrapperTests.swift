@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeoMind
+@testable import Arya
 
 /// Exercises OcrWrapper against a real bundled image fixture
 /// (test_fixtures/on_device/image_sample.png, a rasterized PDF page

@@ -13,7 +13,7 @@ import Foundation
 enum LocalMemoStorage {
     private static var rootDirectory: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        return documents.appendingPathComponent("NeoMindMemos", isDirectory: true)
+        return documents.appendingPathComponent("AryaMemos", isDirectory: true)
     }
 
     private static func memoDirectory(memoId: String) -> URL {

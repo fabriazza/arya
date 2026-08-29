@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeoMind
+@testable import Arya
 
 /// Exercises WhisperWrapper against a real bundled speech fixture
 /// (test_fixtures/on_device/speech_sample.wav, macOS `say` TTS output for

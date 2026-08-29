@@ -1,6 +1,6 @@
-name: NeoMind
+name: Arya
 options:
-  bundleIdPrefix: dev.neomind
+  bundleIdPrefix: dev.arya
   deploymentTarget:
     iOS: "16.4"
   createIntermediateGroups: true
@@ -21,13 +21,13 @@ packages:
     from: 3.0.3
 
 targets:
-  NeoMind:
+  Arya:
     type: application
     platform: iOS
     sources:
-      - path: NeoMind
+      - path: Arya
     info:
-      path: NeoMind/Info.plist
+      path: Arya/Info.plist
       properties:
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -36,7 +36,7 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default Configuration
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
-        # Phase 4 dev-only: NeoMind talks to a local Rails dev server over
+        # Phase 4 dev-only: Arya talks to a local Rails dev server over
         # plain HTTP - see PLAN.md "Base URL" notes. iOS exempts
         # localhost/loopback from ATS automatically; the blanket exception
         # below additionally covers LAN-IP dev/real-device testing (see
@@ -46,39 +46,39 @@ targets:
           NSAllowsArbitraryLoads: true
         # Bridge components 1/3/4 (Phase 4) need these for native audio
         # capture, camera/photo picker, and document picker respectively.
-        NSMicrophoneUsageDescription: "NeoMind records voice memos for on-device transcription."
-        NSCameraUsageDescription: "NeoMind captures photos for image memos and on-device OCR."
-        NSPhotoLibraryUsageDescription: "NeoMind attaches photos to image memos for on-device OCR."
+        NSMicrophoneUsageDescription: "Arya records voice memos for on-device transcription."
+        NSCameraUsageDescription: "Arya captures photos for image memos and on-device OCR."
+        NSPhotoLibraryUsageDescription: "Arya attaches photos to image memos for on-device OCR."
         # Rails dev server base URL - see PLAN.md "Base URL" / README "Mobile
         # shells": localhost works from the iOS Simulator; switch this (or
         # override via an xcconfig) to your Mac's LAN IP for a real device
         # over USB. AppConfig.swift reads this key.
-        NeoMindServerURL: "http://localhost:3000"
+        AryaServerURL: "http://localhost:3000"
     dependencies:
       - package: HotwireNative
       - package: ArgmaxOSS
         product: WhisperKit
       - package: LLM
 
-  NeoMindTests:
+  AryaTests:
     type: bundle.unit-test
     platform: iOS
     sources:
-      - path: NeoMindTests
+      - path: AryaTests
       - path: ../test_fixtures/on_device
         buildPhase: resources
     dependencies:
-      - target: NeoMind
+      - target: Arya
     settings:
-      TEST_HOST: $(BUILT_PRODUCTS_DIR)/NeoMind.app/NeoMind
+      TEST_HOST: $(BUILT_PRODUCTS_DIR)/Arya.app/Arya
       BUNDLE_LOADER: $(TEST_HOST)
 
 schemes:
-  NeoMind:
+  Arya:
     build:
       targets:
-        NeoMind: all
-        NeoMindTests: [test]
+        Arya: all
+        AryaTests: [test]
     test:
       targets:
-        - NeoMindTests
+        - AryaTests

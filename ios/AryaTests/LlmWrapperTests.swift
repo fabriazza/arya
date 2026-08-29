@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeoMind
+@testable import Arya
 
 /// Exercises LlmWrapper end-to-end against plain text (no fixture file
 /// needed for this one - the input is just a string, matching how

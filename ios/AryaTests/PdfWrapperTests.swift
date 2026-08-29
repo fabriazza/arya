@@ -1,5 +1,5 @@
 import XCTest
-@testable import NeoMind
+@testable import Arya
 
 /// Exercises PdfWrapper against a real bundled document fixture
 /// (test_fixtures/on_device/document_sample.pdf, containing the text

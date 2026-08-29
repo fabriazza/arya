@@ -24,12 +24,12 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>NeoMind captures photos for image memos and on-device OCR.</string>
+	<string>Arya captures photos for image memos and on-device OCR.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>NeoMind records voice memos for on-device transcription.</string>
+	<string>Arya records voice memos for on-device transcription.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>NeoMind attaches photos to image memos for on-device OCR.</string>
-	<key>NeoMindServerURL</key>
+	<string>Arya attaches photos to image memos for on-device OCR.</string>
+	<key>AryaServerURL</key>
 	<string>http://localhost:3000</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
