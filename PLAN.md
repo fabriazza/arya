@@ -1,4 +1,4 @@
-# NeoMind — Phase 4 Plan (Full Privacy Mode / On-Device, real native bridges)
+# Arya — Phase 4 Plan (Full Privacy Mode / On-Device, real native bridges)
 
 ## Context
 Spec: `/Users/fabrizioazzarri/Downloads/neomind_prompt.md`, §8 Phase 4 —
@@ -36,7 +36,7 @@ package anywhere. `recorder_controller.js` already stubs local mode
 ## Architecture
 
 ### Two new native shell projects (thin Hotwire Native wrappers)
-- `ios/NeoMind/` — new Xcode project (Swift, Storyboard-less/SwiftUI
+- `ios/Arya/` — new Xcode project (Swift, Storyboard-less/SwiftUI
   `SceneDelegate`), `HotwireNative` added via SPM
   (`https://github.com/hotwired/hotwire-native-ios`), `Navigator` pointed at
   the Rails app's base URL.
@@ -217,7 +217,7 @@ requirement).
       attributes to `_form.html.erb`; new
       `app/javascript/controllers/bridge/{recorder,local_categorizer,
       image_picker,document_picker}_controller.js`
-- [x] iOS: scaffold `ios/NeoMind` Xcode project, add `HotwireNative` SPM
+- [x] iOS: scaffold `ios/Arya` Xcode project, add `HotwireNative` SPM
       package, `Navigator` pointed at dev base URL, ATS exception for
       `localhost`
 - [x] iOS: add `WhisperKit` + `LLM.swift` SPM packages; implement

@@ -1,6 +1,6 @@
 # On-device fixtures (Phase 4)
 
-Real (not fake) fixture files, shared by both iOS (`ios/NeoMindTests/`) and
+Real (not fake) fixture files, shared by both iOS (`ios/AryaTests/`) and
 Android (`android/app/src/test/`) on-device wrapper unit tests - see
 PLAN.md's Phase 4 "Verification strategy". These exercise the actual
 STT/OCR/document-extraction code paths without needing a microphone/camera

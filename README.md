@@ -1,4 +1,4 @@
-# NeoMind
+# Arya
 
 "Second digital brain" — capture voice memos, text, links, images, and
 documents; auto-transcribe, tag, and categorize. Two privacy modes: **Cloud**
@@ -112,9 +112,9 @@ and decisions.
   ```bash
   cd ios
   xcodegen generate
-  open NeoMind.xcodeproj
+  open Arya.xcodeproj
   ```
-- **Point it at your Rails server**: edit `NeoMindServerURL` in
+- **Point it at your Rails server**: edit `AryaServerURL` in
   `ios/project.yml` (`AppConfig.swift` reads it from `Info.plist`).
   - iOS **Simulator**: `http://localhost:3000` works as-is (`bin/dev`
     running on your Mac).
@@ -127,12 +127,12 @@ and decisions.
   - Local dev over plain HTTP is allowed via a blanket `NSAllowsArbitraryLoads`
     ATS exception in `project.yml` - **tighten this before any real
     distribution**, see "Publishing" below.
-- **Bridge components** (`ios/NeoMind/Sources/Bridge/`): `RecorderComponent`
+- **Bridge components** (`ios/Arya/Sources/Bridge/`): `RecorderComponent`
   (on-device audio capture + WhisperKit STT), `LocalCategorizerComponent`
   (on-device SmolLM2 categorization via LLM.swift), `ImagePickerComponent`
   (`PHPickerViewController` + Vision OCR), `DocumentPickerComponent`
   (`UIDocumentPickerViewController` + PDFKit text extraction). Each wraps an
-  on-device model/library in `ios/NeoMind/Sources/OnDevice/` - see file
+  on-device model/library in `ios/Arya/Sources/OnDevice/` - see file
   comments for the exact wire protocol each speaks with its web-side
   Stimulus counterpart in `app/javascript/controllers/bridge/`.
 - **Models**: WhisperKit's multilingual `base` model and
@@ -140,13 +140,13 @@ and decisions.
   on-demand on first use (not bundled in the repo/git) - expect the first
   `RecorderComponent`/`LocalCategorizerComponent` use in a fresh
   Simulator/device to take a while to fetch ~150-230MB each.
-- **Tests**: `ios/NeoMindTests/` has one XCTest per on-device wrapper
+- **Tests**: `ios/AryaTests/` has one XCTest per on-device wrapper
   (Whisper/Llm/Ocr/Pdf), exercised against real fixture files in
   `test_fixtures/on_device/` (not fake audio/images - real TTS speech, a
   real rendered PDF, a real rasterized OCR image).
   ```bash
   cd ios
-  xcodebuild test -project NeoMind.xcodeproj -scheme NeoMind \
+  xcodebuild test -project Arya.xcodeproj -scheme Arya \
     -destination 'platform=iOS Simulator,name=iPhone 17'
   ```
   **Known Simulator limitation**: `OcrWrapperTests` auto-skips on the
@@ -172,7 +172,7 @@ and decisions.
   echo "sdk.dir=$HOME/Library/Android/sdk" > local.properties
   ./gradlew assembleDebug
   ```
-- **Point it at your Rails server**: pass `-PneoMindServerUrl=...` to
+- **Point it at your Rails server**: pass `-PAryaServerUrl=...` to
   Gradle, or edit the default in `app/build.gradle.kts`.
   - Android **emulator**: `http://10.0.2.2:3000` (default) - the
     emulator's host-loopback alias for your Mac's `bin/dev`.
@@ -198,23 +198,23 @@ and decisions.
     (`android/third_party/`, see that directory's README) as **static**
     libraries baked into `libwhisper.so`/`libai-chat.so` - not their own
     `libggml*.so` - to avoid the same packaging collision.
-- **Bridge components** (`app/src/main/java/dev/neomind/neomind/bridge/`):
+- **Bridge components** (`app/src/main/java/dev/arya/arya/bridge/`):
   `RecorderComponent` (on-device `AudioRecord` capture + whisper.cpp STT),
   `LocalCategorizerComponent` (on-device SmolLM2 categorization via
   llama.cpp), `ImagePickerComponent` (`PickVisualMedia` + ML Kit OCR),
   `DocumentPickerComponent` (`OpenDocument` + pdfbox-android text
   extraction). Each wraps an on-device model/library in
-  `app/src/main/java/dev/neomind/neomind/ondevice/` - see file comments for
+  `app/src/main/java/dev/arya/arya/ondevice/` - see file comments for
   the exact wire protocol each speaks with its web-side Stimulus
   counterpart in `app/javascript/controllers/bridge/`.
 - **Models**: whisper.cpp's multilingual `base` ggml model and
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M) are both downloaded
   on-demand on first use by `ModelDownloader.kt` (not bundled in the repo/
   git, and unlike iOS's WhisperKit/LLM.swift, neither whisper.cpp's nor
-  llama.cpp's Android JNI bindings auto-download - NeoMind's own code has
+  llama.cpp's Android JNI bindings auto-download - Arya's own code has
   to) - expect the first `RecorderComponent`/`LocalCategorizerComponent`
   use on a fresh emulator/device to take a while to fetch ~150-230MB each.
-- **Tests**: `app/src/androidTest/java/dev/neomind/neomind/ondevice/` has
+- **Tests**: `app/src/androidTest/java/dev/arya/arya/ondevice/` has
   one instrumented test per on-device wrapper (Whisper/Llm/Ocr/Pdf),
   exercised against the same real fixture files as iOS
   (`test_fixtures/on_device/`, copied into `app/src/androidTest/assets/`).
