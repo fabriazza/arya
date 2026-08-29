@@ -16,6 +16,22 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "new renders the form (bridge components + hidden id field wired)" do
+    sign_in @user
+    get new_memo_url
+    assert_response :success
+  end
+
+  test "invalid create re-renders new with errors" do
+    sign_in @user
+
+    assert_no_difference("Memo.count") do
+      post memos_url, params: { memo: { content_type: "", privacy_mode: "" } }
+    end
+
+    assert_response :unprocessable_entity
+  end
+
   test "creates a cloud memo with an uploaded audio blob" do
     sign_in @user
     audio = fixture_file_upload("test_audio.webm", "audio/webm")
@@ -58,9 +74,11 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
         post memos_url, params: {
           memo: {
             title: "Private thought",
+            category: "Idea",
+            summary: "A private note kept on-device",
+            tags: [ "private" ],
             content_type: "text",
-            privacy_mode: "local",
-            text_content: "kept on device"
+            privacy_mode: "local"
           }
         }
       end
@@ -70,5 +88,25 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_equal "local", memo.privacy_mode
     assert_not memo.audio.attached?
     assert_nil memo.audio_url
+    # Spec section 3, Mode A step 4: raw text content is "sensitive content"
+    # and must never be persisted server-side for local-mode memos, only the
+    # LLM-derived metadata (title/category/tags/summary) - see Memo's
+    # no_text_content_when_local validation (Phase 4).
+    assert_nil memo.text_content
+  end
+
+  test "local memo submitted with text_content is rejected (server-side privacy guard)" do
+    sign_in @user
+
+    assert_no_difference("Memo.count") do
+      post memos_url, params: {
+        memo: {
+          title: "Private thought", content_type: "text", privacy_mode: "local",
+          text_content: "should never reach the server"
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
   end
 end

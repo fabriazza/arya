@@ -88,4 +88,42 @@ class MemoTest < ActiveSupport::TestCase
 
     assert_nil memo.reload.audio_url
   end
+
+  test "local memo is invalid if text_content is present (raw text must stay on device)" do
+    memo = memos(:local_voice)
+    memo.text_content = "transcript that must not leave the device"
+
+    assert_not memo.valid?
+    assert_includes memo.errors[:base].join, "must not store raw text content"
+  end
+
+  test "cloud memo can have text_content" do
+    memo = memos(:cloud_text)
+    assert memo.valid?
+  end
+
+  test "accepts a well-formed client-supplied uuid on create (Phase 4 on-device bridge flow)" do
+    uuid = SecureRandom.uuid
+    memo = Memo.new(id: uuid, user: users(:one), content_type: :text, privacy_mode: :local)
+
+    assert memo.valid?
+    memo.save!
+    assert_equal uuid, memo.id
+  end
+
+  test "malformed client-supplied id is silently cast to nil, gets a fresh server-generated uuid" do
+    memo = Memo.new(id: "not-a-uuid", user: users(:one), content_type: :text, privacy_mode: :cloud)
+    assert_nil memo.id
+
+    memo.save!
+    assert_match(/\A[0-9a-f-]{36}\z/, memo.id)
+  end
+
+  test "rejects a client-supplied id that collides with an existing memo" do
+    taken_id = memos(:cloud_text).id
+    memo = Memo.new(id: taken_id, user: users(:one), content_type: :text, privacy_mode: :cloud)
+
+    assert_not memo.valid?
+    assert_includes memo.errors[:id], "has already been taken"
+  end
 end
