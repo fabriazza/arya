@@ -55,6 +55,13 @@ Rails.application.configure do
   # Highlight code that enqueued background job in logs.
   config.active_job.verbose_enqueue_logs = true
 
+  # Run background jobs (Transcribe/Categorize/GenerateEmbedding, Phase 3+)
+  # through Solid Queue in dev too, so async behavior + Turbo Stream
+  # broadcasts are exercised the same way as production. Uses its own
+  # "queue" database (config/database.yml), loaded from db/queue_schema.rb.
+  config.active_job.queue_adapter = :solid_queue
+  config.solid_queue.connects_to = { database: { writing: :queue } }
+
   # Highlight code that triggered redirect in logs.
   config.action_dispatch.verbose_redirect_logs = true
 
