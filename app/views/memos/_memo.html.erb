@@ -1,14 +1,58 @@
+<%
+# Reused for both the index list (compact: true) and the show page
+# (compact: false, the default) so a single Turbo Stream broadcast target
+# (dom_id(memo)) updates both live as Phase 3 jobs progress.
+compact = local_assigns.fetch(:compact, false)
+%>
 <%= turbo_frame_tag memo do %>
-  <div class="border rounded p-3 flex items-center justify-between">
-    <div>
-      <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium" %>
-      <div class="text-sm text-gray-500">
-        <span><%= memo.content_type.humanize %></span> ·
-        <span class="<%= memo.local? ? 'text-green-700' : 'text-blue-700' %>">
-          <%= memo.local? ? "Full Privacy (on-device)" : "Cloud" %>
-        </span>
-        <% if memo.category.present? %> · <span><%= memo.category %></span><% end %>
+  <div class="border rounded p-3">
+    <div class="flex items-center justify-between">
+      <div>
+        <% if compact %>
+          <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium" %>
+        <% else %>
+          <span class="font-medium text-xl"><%= memo.title.presence || "Untitled" %></span>
+        <% end %>
+        <div class="text-sm text-gray-500">
+          <span><%= memo.content_type.humanize %></span> ·
+          <span class="<%= memo.local? ? 'text-green-700' : 'text-blue-700' %>">
+            <%= memo.local? ? "Full Privacy (on-device)" : "Cloud" %>
+          </span>
+          <% if memo.category.present? %> · <span><%= memo.category %></span><% end %>
+        </div>
       </div>
+
+      <% if memo.cloud? %>
+        <%= render "memos/processing_status", memo: memo %>
+      <% end %>
     </div>
+
+    <% unless compact %>
+      <% if memo.summary.present? %>
+        <p class="italic text-gray-700 mt-2"><%= memo.summary %></p>
+      <% end %>
+
+      <% if memo.tags.present? %>
+        <div class="flex gap-1 flex-wrap mt-2">
+          <% memo.tags.each do |tag| %>
+            <span class="px-2 py-1 bg-gray-100 rounded text-xs"><%= tag %></span>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if memo.text_content.present? %>
+        <p class="whitespace-pre-wrap mt-2"><%= memo.text_content %></p>
+      <% end %>
+
+      <% if memo.cloud? && memo.audio.attached? %>
+        <audio controls src="<%= url_for(memo.audio) %>" class="mt-4 w-full"></audio>
+      <% end %>
+
+      <% if memo.local? %>
+        <p class="mt-4 text-sm text-gray-500">
+          This memo's content lives only on the device that created it.
+        </p>
+      <% end %>
+    <% end %>
   </div>
 <% end %>

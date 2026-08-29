@@ -1,0 +1,16 @@
+<%
+# Cloud-mode job pipeline status badge (Phase 3, Deliverable 3). Updated
+# live via Turbo Stream broadcasts from TranscribeJob/CategorizeJob/
+# GenerateEmbeddingJob as `memo.processing_status` progresses.
+label, classes = case memo.processing_status
+when "pending"              then [ "Queued",              "bg-gray-100 text-gray-600" ]
+when "transcribing"         then [ "Transcribing…",        "bg-blue-100 text-blue-700" ]
+when "categorizing"         then [ "Categorizing…",        "bg-blue-100 text-blue-700" ]
+when "generating_embedding" then [ "Indexing…",            "bg-blue-100 text-blue-700" ]
+when "done"                 then [ "Done",                 "bg-green-100 text-green-700" ]
+when "failed"               then [ "Failed",               "bg-red-100 text-red-700" ]
+end
+%>
+<span class="px-2 py-1 rounded text-xs whitespace-nowrap <%= classes %>" title="<%= memo.metadata["error"] if memo.failed? %>">
+  <%= label %>
+</span>

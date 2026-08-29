@@ -18,6 +18,7 @@ class MemosController < ApplicationController
     respond_to do |format|
       if @memo.save
         attach_content(@memo)
+        enqueue_processing(@memo)
         format.html { redirect_to @memo, notice: "Memo was successfully created." }
         format.turbo_stream
       else
@@ -52,5 +53,19 @@ class MemosController < ApplicationController
     memo.images.attach(params[:memo][:images]) if params.dig(:memo, :images).present?
     memo.documents.attach(params[:memo][:documents]) if params.dig(:memo, :documents).present?
     memo.refresh_attachment_urls
+  end
+
+  # Cloud mode only (Phase 3, Deliverable 3): kicks off the async pipeline.
+  # Voice memos need transcription first; other content types with text
+  # already present (typed text memos) skip straight to categorization.
+  # Local mode is untouched — its processing happens on-device (Phase 4/5).
+  def enqueue_processing(memo)
+    return unless memo.cloud?
+
+    if memo.voice?
+      TranscribeJob.perform_later(memo.id)
+    elsif memo.text_content.present?
+      CategorizeJob.perform_later(memo.id)
+    end
   end
 end

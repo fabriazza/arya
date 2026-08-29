@@ -7,6 +7,6 @@
   </div>
 
   <div id="memos" class="space-y-2">
-    <%= render @memos %>
+    <%= render partial: "memos/memo", collection: @memos, as: :memo, locals: { compact: true } %>
   </div>
 </div>
