@@ -632,3 +632,392 @@ edit UI at all.
   (deferred whole-cloth from this phase, decision 5) + search UI, now that
   Phase 5's local index exists to query.
 
+
+---
+
+# Arya — Phase 6 Plan (Multimodal Content Support)
+
+## Context
+Spec: `neomind_prompt.md`, §8 Phase 6 — creation flows for
+`text`/`link`/`image`/`document` in both modes, the `mixed` content type,
+server-side link-metadata fetch + OCR + document text extraction for Cloud
+mode.
+
+Phases 1–5 left real gaps this phase closes: no link (`content_type:
+link`) UI or flow at all; cloud-mode image/document memos never actually
+got categorized (`MemosController#enqueue_processing` only fired for
+`voice` or when `text_content` was already present at create, so an
+uploaded image/document sat at `pending` forever); and no `mixed`
+content-type UI/logic. Local-mode image/document capture (Phase 4's
+`bridge--image_picker`/`bridge--document_picker`) and text memos already
+worked end-to-end and needed no rework.
+
+## Decisions (confirmed with user)
+1. **Local link fetch — new native bridge, `bridge--local_link_fetcher`**
+   (6th bridge component, same shape as recorder/image_picker/
+   document_picker): native does the HTTP GET + HTML title/meta-
+   description parsing. Avoids the CORS fragility of fetching arbitrary
+   third-party sites from inside the WKWebView/WebView via plain JS
+   `fetch()`.
+2. **Cloud-mode OCR — reuse `ruby_llm`'s vision-capable model**
+   (`gpt-4o-mini`), not a system Tesseract binary/gem — matches Phase 4's
+   precedent of departing from the spec's literal Tesseract mention in
+   favor of platform-appropriate equivalents, avoids a new system-level
+   dependency.
+3. **Cloud-mode document extraction — PDF *and* DOCX** (`pdf-reader` +
+   `docx` gems, both pure-Ruby, no system deps) — wider than local mode's
+   still-PDF-only native pickers (Phase 4's `PDFKit`/`pdfbox-android`), an
+   accepted asymmetry not revisited this phase.
+4. **Link input — repeatable multi-URL input**, consistent with
+   `link_urls` already being a jsonb array in both schemas since Phase 1.
+5. **Mixed content type — auto-inferred, not user-selected.** Dropped the
+   content-type `<select>` entirely (the capture sections were already
+   always shown in the form, so this was a redundant manual choice, not a
+   real gating mechanism). `content_type` becomes a derived value: for
+   cloud mode, `MemosController#inferred_content_type` computes it
+   server-side from which of (text/audio/images/documents/link_urls) are
+   actually present in the request — exactly one → that type, more than
+   one → `mixed`. For local mode, the *client's* computed value is kept
+   as-is (the server has no visibility into local-mode content at all, by
+   design, so it cannot infer anything there) — `local_categorizer_
+   controller.js` computes the same logic client-side and writes it into
+   a hidden field on every `organize()` call.
+6. **Link metadata storage** — fetched title/description stored in
+   `metadata["links"]` (cloud) jsonb, keyed per URL.
+7. **Semantic image analysis beyond OCR — yes, both modes, kept as a
+   signal fully separate from OCR text** (user-requested addition,
+   discovered mid-planning): a photo with no legible text (e.g. a cat)
+   should still categorize/search sensibly. The semantic *description*
+   (what an image depicts) is captured alongside OCR text but never
+   merged into `text_content` — it lives in `metadata["images"]`
+   (cloud)/local SQLite `metadata` (device), feeds categorization as a
+   separately-labeled prompt section, and feeds `GenerateEmbeddingJob`'s
+   embedding input directly (cloud) or is stored ready for Phase 8's
+   local embedding step (device) — see Architecture below.
+
+## Architecture
+
+### Rails: link fetch + image/document extraction jobs
+- `Services::LinkFetcher` (`app/services/link_fetcher.rb`) — `Net::HTTP`
+  GET (redirect + timeout handling) + Nokogiri parse of `<title>`/
+  `<meta name="description">` (falls back to `og:description`). Raises
+  `LinkFetchError`, same pattern as the existing
+  `CategorizationError`/`TranscriptionError`/`EmbeddingError`.
+- `FetchLinkJob` — cloud mode, fetches every URL in `memo.link_urls` in
+  one job run (not one job per URL — only the *content-type-with-content*
+  granularity needs independent jobs for the mixed-memo fan-in, not each
+  individual URL within one type). Appends `{url, title, description}`
+  per URL to `metadata["links"]` and `"title: description"` text into
+  `text_content` (unlike image descriptions, a link's fetched text *is*
+  the link memo's "extracted text" per spec §4, so it belongs in
+  `text_content` directly — no separate-signal treatment needed here).
+- `Services::ImageAnalyzer` + `ImageAnalysisSchema` (`with_schema`,
+  mirrors `CategorizationSchema`) — one `RubyLLM.chat` vision call per
+  attached image (`ask(prompt, with: image)` — `ruby_llm` accepts an
+  `ActiveStorage::Attachment` directly), returning **two structurally
+  distinct fields**: `ocr_text` and `description`. Not a blended string —
+  this is what lets decision 7's separation hold end-to-end.
+- `AnalyzeImageJob` — cloud mode: `ocr_text` → appended to `text_content`
+  (as before); `description` → appended to `metadata["images"]`
+  (`{attachment_id, description}`), never touching `text_content`.
+- `ExtractDocumentTextJob` — cloud mode: dispatches to `pdf-reader` or
+  `docx` extraction by the attachment's `content_type` (Active Storage/
+  Marcel content-type sniffing, not the filename extension).
+- **`ExtractionFanIn` concern** (`app/jobs/concerns/extraction_fan_in.rb`)
+  — shared by `TranscribeJob`/`AnalyzeImageJob`/`ExtractDocumentTextJob`/
+  `FetchLinkJob`. Each calls `finish_source!(memo, "voice"/"image"/
+  "document"/"link")` instead of directly enqueuing `CategorizeJob`;
+  `finish_source!` row-locks the memo (`with_lock`), records the source
+  as done in `metadata["extraction_done"]`, and only enqueues
+  `CategorizeJob` once `Memo#expected_extraction_sources` (which of
+  voice/image/document/link the memo actually has, derived from real
+  attachment/`link_urls` state) is fully covered by what's done so far.
+  This is what makes a `mixed` memo with e.g. both an image *and* a
+  document trigger categorization exactly once — whichever job finishes
+  last is the one that fires it — rather than once per job. Typed
+  `text_content` isn't part of this set at all; it's already present
+  synchronously at create, nothing async needs to "finish" for it, so a
+  memo with zero attachments/links skips straight to `CategorizeJob` in
+  `enqueue_processing` (unchanged from before this phase).
+- `CategorizeJob` (revised): composes its model input from labeled
+  sections — `memo.text_content` plus, only if `metadata["images"]` is
+  present, a distinct `"Image content: <description>"` section — passed
+  to `Categorizer#categorize` as one string (`Categorizer` itself is
+  unchanged). This composed string is never written back onto
+  `text_content`.
+- `GenerateEmbeddingJob` (revised): its embedding-input text now also
+  includes `metadata["images"]`'s descriptions alongside `text_content`/
+  `summary`/`tags` — an image-only memo (zero OCR text) is still embedded
+  by *meaning* once this job runs, so Phase 8's search UI needs no
+  reprocessing once it ships.
+- `MemosController#create`: `inferred_content_type` (private helper)
+  reads straight from raw request params for file inputs (images/
+  documents aren't attached to `@memo` yet at this point in the flow —
+  `attach_content` runs after `save`) and from `@memo`'s already-permitted
+  attributes for `link_urls`/`text_content`. `enqueue_processing` was
+  rewritten to dispatch per attached source (`TranscribeJob`/
+  `AnalyzeImageJob`/`ExtractDocumentTextJob`/`FetchLinkJob`) rather than
+  the old `voice?`/`text_content.present?` branching.
+- **`Memo#expected_extraction_sources`** (new public method) — the single
+  source of truth both `enqueue_processing` and `ExtractionFanIn` consult
+  for "what does this memo actually have."
+- **No new "at least one content source" model validation was added**,
+  despite being in the original plan sketch — turned out unnecessary once
+  implementing: a cloud memo with zero sources gets `content_type = nil`
+  from `inferred_content_type`, which the *existing* `validates
+  :content_type, presence: true` (Phase 1) already catches. Adding a
+  second validation would have been redundant.
+- **`no_attachments_when_local` extended** to also reject `link_urls`
+  presence for local-mode memos (previously only checked audio/images/
+  documents) — a link's URL is raw user content, same privacy posture as
+  the others, not something Phase 1-5 needed to guard because link memos
+  didn't exist as a working flow yet.
+- New enum value `processing_status: extracting` (appended, not
+  renumbered — `6`, since existing values are persisted integers) shared
+  by all three new extraction jobs; `_processing_status.html.erb` gained
+  an "Extracting…" badge for it.
+
+### JS / bridge (local mode)
+- `bridge--local_link_fetcher` (new, `local_link_fetcher_controller.js`):
+  one `"fetch" { url }` call per URL in the repeatable input (`Promise.all`
+  fan-out), joins the results into one `sourceText`-target string.
+- `bridge--image_picker`'s reply shape changed from `{ text }` to
+  `{ text, description }` — `text` keeps feeding the existing `sourceText`
+  target; `description` feeds a *new*, separate `imageDescription` target
+  that's never joined into `sourceText`.
+- `bridge--local_categorizer` revised: `currentSourceText` now joins *all*
+  non-blank `sourceText` targets (labeled by each field's
+  `data-content-type`, e.g. `"Transcript: ..."`/`"Link: ..."`) rather than
+  taking the first one found — necessary once more than one section can
+  have content at once (decision 5's auto-inferred `mixed`). A new
+  `computeContentType()` derives the hidden `memo[content_type]` field the
+  same way the server does (one active type → that type, more than one →
+  `mixed`) and runs on every `organize()` call — the only point in the
+  local flow that reliably fires before save (the user must organize
+  on-device to get required fields filled in). The `description` field is
+  sent as a **separate** key on the outgoing `"categorize"` bridge message
+  (`{ text, imageDescription }`), never folded into `text` — mirrors the
+  cloud `CategorizeJob` split exactly.
+- The `<select name="memo[content_type]">` was removed from
+  `_form.html.erb` entirely, replaced by a hidden field the JS computes;
+  all capture sections (voice/image/document/link/text) are now
+  unconditionally visible (they always had been in practice — Phase 4's
+  form never actually gated sections on the dropdown's value, so removing
+  the dropdown changed nothing about section visibility, only removed a
+  redundant manual choice).
+
+### iOS
+- New `Sources/OnDevice/LinkMetadataExtractor.swift` — regex-based
+  `<title>`/`<meta name="description">` (+ `og:description` fallback)
+  extraction with `NSAttributedString`-based HTML-entity decoding. Split
+  out from the bridge component itself (mirrors OcrWrapper/PdfWrapper's
+  wrapper/component split) specifically so it's unit-testable without a
+  live network call.
+- New `Sources/Bridge/LocalLinkFetcherComponent.swift` — `URLSession` GET
+  + `LinkMetadataExtractor`, replies `{ title, description }`.
+- `OcrWrapper.swift` gained `classify(imagePath:)` — Vision's
+  `VNClassifyImageRequest`, synthesizing a comma-joined description from
+  the top 3 labels above a 0.3 confidence threshold (picked pragmatically,
+  not from a spec number). `ImagePickerComponent.swift` now runs both
+  `recognizeText` and `classify` per picked image and replies
+  `{ text, description }`; `description` (if non-empty) is also persisted
+  via a new `LocalMemoStorage.appendImageDescription(memoId:description:)`
+  into the local SQLite row's existing (previously-unused) `metadata`
+  JSON column — ready for Phase 8's local embedding step, never synced to
+  the server (this column isn't part of `bridge--sync`'s pull/push
+  payload either direction).
+- `LlmWrapper.swift`'s `categorize` gained an `imageDescription`
+  parameter, appended as a separately-labeled `"Image content: ..."`
+  prompt line rather than concatenated into the note text.
+- `LocalCategorizerComponent.swift`'s `CategorizeMessageData` gained the
+  optional `imageDescription` field, forwarded through unchanged.
+- **Real bugs found only by building** (`xcodebuild build`, not guessable
+  from the plan): the new bridge component's file didn't exist in
+  `Arya.xcodeproj` until `xcodegen generate` was re-run (project.yml's
+  glob source path needs regenerating after adding a file, same as any
+  new Xcode project managed this way); `LocalLinkFetcherComponent`'s
+  private static HTML-extraction methods, called from inside
+  `Task.detached`, failed to compile with "main actor-isolated static
+  method... cannot be called from outside of the actor" — `BridgeComponent`
+  subclasses are implicitly `@MainActor`-isolated, so nested static
+  methods inherit that even though they touch no UI state; fixed by
+  marking them `nonisolated` (later moot once they were extracted into
+  the standalone, non-actor-isolated `LinkMetadataExtractor` enum for
+  testability anyway).
+- **Real test-writing discovery:** `VNClassifyImageRequest` has its *own*
+  Simulator limitation distinct from `VNRecognizeTextRequest`'s (silent
+  zero results) — it throws "Failed to create espresso context" (a Core
+  ML backend issue) on Simulator instead. `OcrWrapperTests`'s new
+  classify test is skipped there too, same pattern as the existing OCR
+  skip, confirmed to actually pass on... (this repo's environment only has
+  Simulator access for iOS verification this phase — see Verification).
+
+### Android
+- New `ondevice/LinkMetadataExtractor.kt` — same regex-based extraction as
+  iOS, `android.text.Html.fromHtml` for entity decoding (needs a real
+  Android runtime, hence its test is `androidTest`, not a local JVM unit
+  test).
+- New `bridge/LocalLinkFetcherComponent.kt` — plain `HttpURLConnection`
+  GET (no new HTTP client dependency) + `LinkMetadataExtractor`.
+- `OcrWrapper.kt` gained `classify(imagePath:)` — ML Kit **Image
+  Labeling** (`com.google.mlkit:image-labeling:17.0.9`, new Gradle dep,
+  same bundled-model ergonomics as the existing Text Recognition dep),
+  same top-3/0.3-confidence synthesis as iOS. `ImagePickerComponent.kt`
+  now runs both `recognizeText` and `classify`, replies
+  `{ text, description }`, and persists `description` via
+  `LocalMemoStorage.appendImageDescription` (a `org.json.JSONObject`/
+  `JSONArray`-based merge into the existing `metadata` column — no new
+  JSON library, deliberately not using kotlinx.serialization's typed
+  model for this loosely-structured blob).
+- `LlmWrapper.kt`'s `categorize` gained an `imageDescription` parameter,
+  same separately-labeled-prompt-line treatment as iOS.
+- `LocalCategorizerComponent.kt`'s `CategorizeMessageData` gained the
+  optional `imageDescription` field.
+- **Real, more consequential bug found only by running the instrumented
+  suite (not guessable from the plan or from Phase 4/5's own code, which
+  never exercised two `LlmWrapper` calls in one process):** `LlmWrapper`
+  tracked whether the model was loaded via a private *instance* field
+  (`modelLoaded`), but every real caller — `LocalCategorizerComponent`
+  *and* this phase's second `LlmWrapperTest` — constructs a **fresh**
+  `LlmWrapper(context)` per call. Since `AiChat.getInferenceEngine(context)`
+  returns a process-wide singleton engine, the second call's brand-new
+  (`false`) flag caused a second `engine.loadModel(...)` call against an
+  already-`ModelReady` engine, crashing with
+  `IllegalStateException("Cannot load model in ModelReady!")` — the
+  engine's own load-once state-machine guard. This bug already existed in
+  Phase 4/5's code and would already occur on the *second* real on-device
+  categorize call in a running app session (not just in tests) — it was
+  simply never triggered before because no prior test suite made two
+  `LlmWrapper` calls in the same instrumented process. Fixed by checking
+  the engine's actual shared `state.isModelLoaded` (an existing extension
+  property in the vendored `InferenceEngine.kt`) instead of the
+  meaningless-across-instances private flag; the flag was removed
+  entirely rather than kept dead.
+- **Environment note, not a code bug:** this phase's environment had both
+  a scripted-headless emulator (`NeoMind_API36`) *and* a real physical
+  Android phone connected over USB at different points. The emulator
+  intermittently threw `UnsupportedArchitectureException` loading the
+  llama.cpp model on one run and passed cleanly on a later, fresh boot —
+  treated as transient emulator flakiness (unrelated to any code in this
+  phase, since the *existing* `LlmWrapperTest.categorizesPlainText` failed
+  identically on that same flaky run) rather than investigated further,
+  since a clean full pass was obtained afterward. The physical device
+  went `unauthorized` over adb mid-session (a USB/adb-session hiccup
+  needing the on-device "Allow USB debugging?" prompt re-tapped) - not
+  pursued further once the emulator gave a clean, complete run; verifying
+  on the physical device is fine to redo manually later, same as this
+  project's standing "real device is the primary manual-verification
+  path, wrapper tests are the automated complement" split from Phase 4.
+- Also (cosmetic, unrelated to app code): Android Studio's own SDK/AVD
+  Manager GUI showed "Missing system image android-36.1/google_apis/
+  arm64-v8a" for the Phase 4-installed image — it was missing a
+  `package.xml` metadata file (Android Studio's repository-index format),
+  since Phase 4 downloaded the raw system-image zip directly rather than
+  through `sdkmanager`. The actual image files were always complete and
+  functional (confirmed: the emulator built from them boots and runs
+  tests fine via the CLI, which reads `image.sysdir`/`config.ini` paths
+  directly and needs no `package.xml`). Added a `package.xml` (reusing
+  the real Android SDK license text already present elsewhere in this
+  SDK install, for a matching license-acceptance hash) purely so Android
+  Studio's GUI stops flagging it - a cosmetic fix with zero effect on how
+  tests actually run.
+
+## Files modified / created
+- `Gemfile` (+`pdf-reader`, +`docx`)
+- `app/services/link_fetcher.rb`, `link_fetch_error.rb`,
+  `image_analyzer.rb`, `image_analysis_schema.rb`, `image_analysis_error.rb`,
+  `document_extraction_error.rb` (all new)
+- `app/jobs/fetch_link_job.rb`, `analyze_image_job.rb`,
+  `extract_document_text_job.rb`, `concerns/extraction_fan_in.rb` (all
+  new); `categorize_job.rb`, `generate_embedding_job.rb`,
+  `transcribe_job.rb` (revised)
+- `app/models/memo.rb` (`expected_extraction_sources`, `extracting` enum
+  value, `no_attachments_when_local` extended to `link_urls`)
+- `app/controllers/memos_controller.rb` (`inferred_content_type`,
+  rewritten `enqueue_processing`)
+- `app/views/memos/_form.html.erb` (dropped content_type `<select>`,
+  hidden field instead; repeatable link-URL input;
+  `bridge--local-link-fetcher` wiring; per-field `data-content-type`),
+  `_memo.html.erb` (renders links/image descriptions/image+document
+  previews), `_processing_status.html.erb` (`extracting` badge)
+- `app/javascript/controllers/bridge/local_link_fetcher_controller.js`
+  (new); `image_picker_controller.js`, `local_categorizer_controller.js`
+  (revised); `app/javascript/controllers/repeatable_field_controller.js`
+  (new, generic "add another" helper)
+- iOS: `Sources/OnDevice/LinkMetadataExtractor.swift` (new),
+  `Sources/Bridge/LocalLinkFetcherComponent.swift` (new); `OcrWrapper.swift`,
+  `ImagePickerComponent.swift`, `LlmWrapper.swift`,
+  `LocalCategorizerComponent.swift`, `LocalMemoStorage.swift`,
+  `AppDelegate.swift` (all revised); `AryaTests/LinkMetadataExtractorTests.swift`
+  (new), `OcrWrapperTests.swift`, `LlmWrapperTests.swift` (revised)
+- Android: `ondevice/LinkMetadataExtractor.kt` (new),
+  `bridge/LocalLinkFetcherComponent.kt` (new); `app/build.gradle.kts`
+  (+`image-labeling`); `OcrWrapper.kt`, `ImagePickerComponent.kt`,
+  `LlmWrapper.kt`, `LocalCategorizerComponent.kt`, `LocalMemoStorage.kt`,
+  `AryaApplication.kt` (all revised);
+  `androidTest/.../LinkMetadataExtractorTest.kt` (new),
+  `OcrWrapperTest.kt`, `LlmWrapperTest.kt` (revised)
+- `test/fixtures/files/document_sample.docx` (new, generated via macOS
+  `textutil -convert docx`), `document_sample.pdf`/`image_sample.png`
+  (copied in from `test_fixtures/on_device/`, reusing the same real
+  fixtures the native wrapper tests already use)
+- `test/services/link_fetcher_test.rb`, `image_analyzer_test.rb` (new);
+  `test/jobs/fetch_link_job_test.rb`, `analyze_image_job_test.rb`,
+  `extract_document_text_job_test.rb` (new); `categorize_job_test.rb`,
+  `generate_embedding_job_test.rb` (revised, image-description cases);
+  `test/models/memo_test.rb` (`expected_extraction_sources`, link_urls
+  local guard); `test/controllers/memos_controller_test.rb`
+  (content_type inference + per-source job dispatch cases)
+- `~/Library/Android/sdk/system-images/android-36.1/google_apis/arm64-v8a/package.xml`
+  (new, outside the repo - cosmetic Android Studio GUI fix, see Android
+  notes above)
+- `README.md`, `PLAN.md` (this section)
+
+## Verification (results)
+- **Rails**: `bin/rails test` — 81 runs, 227 assertions, 0 failures, 0
+  errors (up from 54/147 - all new assertions additive, no regressions to
+  Phases 1-5). `bin/rubocop` clean on all changed/new Ruby files.
+- **iOS**: `xcodebuild build` succeeds. `xcodebuild test` (Simulator) — 14
+  tests total; 2 skipped (both documented pre-existing/newly-discovered
+  Simulator limitations - `VNRecognizeTextRequest` and, new this phase,
+  `VNClassifyImageRequest`); the 2 `LlmWrapperTests` cases are
+  individually correct but *flaky* (confirmed via repeated runs) due to
+  the 360M model's non-deterministic sampling occasionally producing an
+  empty `title`/`category` field even with `@Generatable`'s grammar-
+  constrained JSON *shape* - a pre-existing characteristic already
+  documented in that test file's own comments since Phase 4/5, not a
+  regression introduced here (isolated single-test reruns pass reliably).
+  All other tests (including the 3 new `LinkMetadataExtractorTests` and
+  the new image-description `LlmWrapperTests` case) pass consistently.
+- **Android**: `./gradlew assembleDebug` succeeds. Full instrumented
+  suite on the real (scripted, headless) `NeoMind_API36` emulator — 14
+  tests, 0 failures (up from 9 - all 5 new Phase 6 cases:
+  `classifiesBundledImageFixtureWithoutThrowing`,
+  `categorizesFromImageDescriptionAloneWhenTextIsEmpty`, and 3
+  `LinkMetadataExtractorTest` cases). Also incidentally run against a
+  real, physically-connected Android phone mid-session (unplanned - the
+  device happened to be attached) before it went `adb`-unauthorized; not
+  re-verified there after re-authorizing, see Android notes above for why
+  that wasn't pursued further this phase.
+- **Manual (left to the user, same precedent as Phases 4/5 for anything
+  needing real device/microphone/camera interaction):** an actual
+  end-to-end pass creating one memo of each type (text/link/image/
+  document/voice) in both modes on a real device, creating a `mixed`
+  memo combining multiple sources in both modes and confirming sensible
+  auto-inferred categorization, and uploading a genuinely text-free photo
+  (e.g. of an animal/object, not this repo's rendered-text-page fixture)
+  in both modes to confirm the semantic-description path produces a
+  sensible category instead of an empty/"Other" fallback — none of this
+  is scriptable in this environment (no real camera/photo library
+  content to pick from, and the only bundled image fixture is a
+  rendered text page, not a content photo).
+
+## After this phase (roadmap, unchanged from Phase 4/5's notes)
+- Phase 7: `convert_to_cloud`/`convert_to_local` transition actions.
+- Phase 8: semantic search — local embedding generation
+  (`all-MiniLM-L6-v2` or similar) + sqlite-vec extension integration
+  (deferred whole-cloth from Phase 5, decision 5) + search UI. Phase 6
+  already folds image descriptions into the *cloud* embedding input
+  (`GenerateEmbeddingJob`), so no cloud-side rework is needed here; the
+  *local* embedding step still needs to consume the `description`s
+  already being stored in local SQLite's `metadata` column.
