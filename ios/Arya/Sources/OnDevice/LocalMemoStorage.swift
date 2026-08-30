@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 
 /// Sandbox file layout for local ("Full Privacy") mode content - keyed by
 /// the memo's uuid (generated server-side up front and threaded through as
@@ -7,9 +8,8 @@ import Foundation
 /// only the derived metadata (title/category/tags/summary) produced by
 /// LlmWrapper leaves the device, via the normal Rails form submit.
 ///
-/// NOTE: this is deliberately just a filesystem convention for Phase 4 - it
-/// does not build the on-device SQLite index/sync described in the spec's
-/// Phase 5; see PLAN.md's `TODO(Phase 5)` marker.
+/// Phase 5 (see PLAN.md Phase 5) adds the on-device SQLite index + sync
+/// bookkeeping below, alongside the Phase 4 file-path helpers.
 enum LocalMemoStorage {
     private static var rootDirectory: URL {
         let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
@@ -32,5 +32,268 @@ enum LocalMemoStorage {
 
     static func documentURL(memoId: String, extension fileExtension: String = "pdf") -> URL {
         memoDirectory(memoId: memoId).appendingPathComponent("document.\(fileExtension)")
+    }
+
+    // MARK: - Phase 5: on-device SQLite index + sync
+
+    static let dbQueue: DatabaseQueue = {
+        do {
+            try FileManager.default.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+            let queue = try DatabaseQueue(path: rootDirectory.appendingPathComponent("local.sqlite").path)
+            try migrator.migrate(queue)
+            return queue
+        } catch {
+            fatalError("LocalMemoStorage: failed to open local database: \(error)")
+        }
+    }()
+
+    private static var migrator: DatabaseMigrator {
+        var migrator = DatabaseMigrator()
+        migrator.registerMigration("createLocalMemos") { db in
+            try db.create(table: "local_memos") { t in
+                t.column("id", .text).primaryKey()
+                t.column("title", .text)
+                t.column("category", .text)
+                t.column("summary", .text)
+                t.column("tags", .text).notNull().defaults(to: "[]")
+                t.column("privacyMode", .text)
+                t.column("contentType", .text)
+                t.column("processingStatus", .text)
+                t.column("textFilePath", .text)
+                t.column("audioFilePath", .text)
+                t.column("imageFilePaths", .text).notNull().defaults(to: "[]")
+                t.column("documentFilePaths", .text).notNull().defaults(to: "[]")
+                t.column("linkUrls", .text).notNull().defaults(to: "[]")
+                t.column("metadata", .text).notNull().defaults(to: "{}")
+                // Inert this phase - no extension is loaded, nothing ever
+                // writes to this column yet. See PLAN.md decision 5:
+                // sqlite-vec itself (not just its usage) is deferred
+                // whole-cloth to Phase 8.
+                t.column("embedding", .blob)
+                t.column("createdAt", .text)
+                t.column("updatedAt", .text)
+                // "synced" (mirrors server state, nothing to push) or
+                // "pending" (a queued create/update - see queueChange
+                // below - waiting to be replayed by bridge--sync).
+                t.column("syncState", .text).notNull().defaults(to: "synced")
+                t.column("pendingMethod", .text)
+                t.column("pendingPath", .text)
+                t.column("pendingParams", .text)
+                t.column("lastSyncError", .text)
+            }
+        }
+        return migrator
+    }
+
+    /// Highest `updated_at` this device has confirmed synced from the
+    /// server - used as `bridge--sync`'s `pullState` reply so the next
+    /// pull only asks Rails for what's changed since (see
+    /// `MemosController#sync`'s `updated_since` param). `nil` triggers a
+    /// full pull (e.g. first launch, or a fresh install).
+    static func latestUpdatedAt() -> String? {
+        let value = (try? dbQueue.read { db in
+            try String.fetchOne(db, sql: "SELECT COALESCE(MAX(updatedAt), '') FROM local_memos") ?? ""
+        }) ?? ""
+        return value.isEmpty ? nil : value
+    }
+
+    /// Upserts a pull payload (see `SyncMemoPayload`) into the local index.
+    /// A pull always reflects server-confirmed state, so this also clears
+    /// any pending-push bookkeeping for that id - even if the row started
+    /// life as a `queueChange`-created placeholder (the create it was
+    /// queuing has now visibly succeeded server-side).
+    static func applyPull(_ memos: [SyncMemoPayload]) {
+        try? dbQueue.write { db in
+            for memo in memos {
+                var record = (try LocalMemoRecord.fetchOne(db, key: memo.id)) ?? LocalMemoRecord.empty(id: memo.id)
+                record.title = memo.title
+                record.category = memo.category
+                record.summary = memo.summary
+                record.tags = LocalMemoRecord.encodeTags(memo.tags)
+                record.privacyMode = memo.privacyMode
+                record.contentType = memo.contentType
+                record.processingStatus = memo.processingStatus
+                record.createdAt = memo.createdAt
+                record.updatedAt = memo.updatedAt
+                record.syncState = "synced"
+                record.pendingMethod = nil
+                record.pendingPath = nil
+                record.pendingParams = nil
+                record.lastSyncError = nil
+                try record.save(db)
+            }
+        }
+    }
+
+    /// Rows queued by `queueChange` (or a previous push attempt that
+    /// failed) that still need to reach the server - see
+    /// `SyncComponent.handlePendingChanges`.
+    static func pendingChanges() -> [PendingChange] {
+        let records = (try? dbQueue.read { db in
+            try LocalMemoRecord.filter(Column("syncState") == "pending").fetchAll(db)
+        }) ?? []
+
+        return records.compactMap { record in
+            guard let method = record.pendingMethod, let path = record.pendingPath,
+                  let paramsJSON = record.pendingParams,
+                  let data = paramsJSON.data(using: .utf8),
+                  let params = try? JSONDecoder().decode([String: ParamValue].self, from: data)
+            else { return nil }
+
+            return PendingChange(id: record.id, method: method, path: path, params: params)
+        }
+    }
+
+    /// Records an offline-create (or, generically, any) change that
+    /// couldn't reach the server yet - see PLAN.md decision 1
+    /// ("additive queue-on-failure") and `sync_controller.js`'s
+    /// `queueChange` message. `params` is stored verbatim (as JSON) and
+    /// replayed as-is later, so this doesn't need to understand the
+    /// memo's fields itself.
+    static func queueChange(method: String, path: String, params: [String: ParamValue]) {
+        guard let id = memoId(from: params) else { return }
+
+        try? dbQueue.write { db in
+            var record = (try LocalMemoRecord.fetchOne(db, key: id)) ?? LocalMemoRecord.empty(id: id)
+            record.syncState = "pending"
+            record.pendingMethod = method
+            record.pendingPath = path
+            record.pendingParams = (try? JSONEncoder().encode(params)).flatMap { String(data: $0, encoding: .utf8) }
+            try record.save(db)
+        }
+    }
+
+    /// Marks a pushed change as settled (success) or leaves it queued for
+    /// the next sync pass (failure) - see `SyncComponent.handlePushResult`.
+    static func markPushResult(id: String, success: Bool) {
+        try? dbQueue.write { db in
+            guard var record = try LocalMemoRecord.fetchOne(db, key: id) else { return }
+
+            if success {
+                // Real metadata (title/category/etc) for this id arrives on
+                // the next pull, once the server confirms it - this just
+                // stops it from being replayed again.
+                record.syncState = "synced"
+                record.pendingMethod = nil
+                record.pendingPath = nil
+                record.pendingParams = nil
+                record.lastSyncError = nil
+            } else {
+                record.lastSyncError = "push failed, will retry next sync"
+            }
+
+            try record.save(db)
+        }
+    }
+
+    private static func memoId(from params: [String: ParamValue]) -> String? {
+        guard case .string(let id)? = params["memo[id]"] else { return nil }
+        return id
+    }
+}
+
+// MARK: - Wire types (shared with SyncComponent.swift)
+
+/// A single flat form-param value as sent by `sync_controller.js`'s
+/// `formParams`/`toBody` (a plain string, or an array for repeated keys
+/// like `memo[tags][]`).
+enum ParamValue: Codable, Equatable {
+    case string(String)
+    case array([String])
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let value = try? container.decode(String.self) {
+            self = .string(value)
+        } else {
+            self = .array(try container.decode([String].self))
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .array(let values): try container.encode(values)
+        }
+    }
+}
+
+/// One row of `bridge--sync`'s `applyPull` payload - matches
+/// `app/views/memos/sync.json.jbuilder` field-for-field (snake_case keys:
+/// the JS side passes the Rails JSON straight through unmodified, see
+/// `sync_controller.js`'s `runSync`). Deliberately metadata-only (PLAN.md
+/// decision 3) - no `text_content`, no attachment URLs.
+struct SyncMemoPayload: Decodable {
+    let id: String
+    let title: String?
+    let category: String?
+    let tags: [String]
+    let summary: String?
+    let privacyMode: String
+    let contentType: String
+    let processingStatus: String
+    let createdAt: String
+    let updatedAt: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, category, tags, summary
+        case privacyMode = "privacy_mode"
+        case contentType = "content_type"
+        case processingStatus = "processing_status"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+    }
+}
+
+/// A queued create/update, ready to be replayed by the web side (see
+/// `sync_controller.js`'s `replay`).
+struct PendingChange {
+    let id: String
+    let method: String
+    let path: String
+    let params: [String: ParamValue]
+}
+
+/// GRDB row type for the `local_memos` table.
+struct LocalMemoRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "local_memos"
+
+    var id: String
+    var title: String?
+    var category: String?
+    var summary: String?
+    var tags: String
+    var privacyMode: String?
+    var contentType: String?
+    var processingStatus: String?
+    var textFilePath: String?
+    var audioFilePath: String?
+    var imageFilePaths: String
+    var documentFilePaths: String
+    var linkUrls: String
+    var metadata: String
+    var embedding: Data?
+    var createdAt: String?
+    var updatedAt: String?
+    var syncState: String
+    var pendingMethod: String?
+    var pendingPath: String?
+    var pendingParams: String?
+    var lastSyncError: String?
+
+    static func empty(id: String) -> LocalMemoRecord {
+        LocalMemoRecord(
+            id: id, title: nil, category: nil, summary: nil, tags: "[]",
+            privacyMode: nil, contentType: nil, processingStatus: nil,
+            textFilePath: nil, audioFilePath: nil, imageFilePaths: "[]",
+            documentFilePaths: "[]", linkUrls: "[]", metadata: "{}", embedding: nil,
+            createdAt: nil, updatedAt: nil, syncState: "synced",
+            pendingMethod: nil, pendingPath: nil, pendingParams: nil, lastSyncError: nil
+        )
+    }
+
+    static func encodeTags(_ tags: [String]) -> String {
+        (try? JSONEncoder().encode(tags)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
     }
 }

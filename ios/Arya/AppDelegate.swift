@@ -19,7 +19,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             RecorderComponent.self,
             LocalCategorizerComponent.self,
             ImagePickerComponent.self,
-            DocumentPickerComponent.self
+            DocumentPickerComponent.self,
+            SyncComponent.self
         ])
         return true
     }

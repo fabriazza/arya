@@ -19,6 +19,9 @@ packages:
   LLM:
     url: https://github.com/eastriverlee/LLM.swift
     from: 3.0.3
+  GRDB:
+    url: https://github.com/groue/GRDB.swift
+    from: 7.0.0
 
 targets:
   Arya:
@@ -59,6 +62,8 @@ targets:
       - package: ArgmaxOSS
         product: WhisperKit
       - package: LLM
+      - package: GRDB
+        product: GRDB
 
   AryaTests:
     type: bundle.unit-test
@@ -69,9 +74,12 @@ targets:
         buildPhase: resources
     dependencies:
       - target: Arya
+      - package: GRDB
+        product: GRDB
     settings:
       TEST_HOST: $(BUILT_PRODUCTS_DIR)/Arya.app/Arya
       BUNDLE_LOADER: $(TEST_HOST)
+      GENERATE_INFOPLIST_FILE: YES
 
 schemes:
   Arya:
