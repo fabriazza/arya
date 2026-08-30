@@ -1,6 +1,8 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("com.google.devtools.ksp")
 }
 
 android {
@@ -62,6 +64,31 @@ dependencies {
     // no ergonomic Android text-extraction API, see PLAN.md's Android PDF
     // decision (confirmed).
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Phase 5: on-device SQLite index + sync (see PLAN.md Phase 5) - Room
+    // is fine here (unlike a bespoke sqlite-vec-enabled build) precisely
+    // because sqlite-vec/extension-loading is deferred whole-cloth to
+    // Phase 8 (decision 5), so the stock Android SQLite driver Room uses
+    // is sufficient.
+    implementation("androidx.room:room-runtime:2.8.4")
+    implementation("androidx.room:room-ktx:2.8.4")
+    ksp("androidx.room:room-compiler:2.8.4")
+
+    // Real bug found while wiring up SyncComponent (PLAN.md Phase 5): every
+    // bridge component's `message.data<T>()`/`replyTo(event, data)` calls
+    // (Recorder/LocalCategorizer/ImagePicker/DocumentPicker, Phase 4, and
+    // this phase's Sync) route through `Hotwire.config.jsonConverter`,
+    // which defaults to `null` - nothing in Phase 4 ever set it, so every
+    // one of those calls would have thrown
+    // `IllegalStateException("A Hotwire.config.jsonConverter must be set...")`
+    // at runtime (never caught because Phase 4's automated tests only
+    // exercise the *wrapper* classes directly, bypassing the actual bridge
+    // JSON path - see README's "Tests" section). Fixed in
+    // AryaApplication.kt by registering `KotlinXJsonConverter()`, which
+    // needs the kotlinx.serialization runtime + compiler plugin (see
+    // `plugins` above) and every message data class annotated
+    // `@Serializable` (done across all bridge/* files).
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

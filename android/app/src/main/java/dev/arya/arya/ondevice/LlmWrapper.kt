@@ -5,6 +5,7 @@ import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.reduce
+import kotlinx.serialization.Serializable
 import org.json.JSONObject
 import java.io.File
 
@@ -12,6 +13,7 @@ import java.io.File
  * service (app/services/categorizer.rb) and iOS's LlmWrapper.swift -
  * confirmed decision, see PLAN.md's "Decisions".
  */
+@Serializable
 data class Categorization(
     val title: String,
     val category: String,

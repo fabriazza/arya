@@ -13,9 +13,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.util.UUID
 
+@Serializable
 private data class DocumentPickMessageData(val memoId: String)
+@Serializable
 private data class DocumentExtractedTextMessageData(val text: String)
 
 /**

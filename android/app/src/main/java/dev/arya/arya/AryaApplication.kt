@@ -2,12 +2,14 @@ package dev.arya.arya
 
 import android.app.Application
 import dev.hotwire.core.bridge.BridgeComponentFactory
+import dev.hotwire.core.bridge.KotlinXJsonConverter
 import dev.hotwire.core.config.Hotwire
 import dev.hotwire.navigation.config.registerBridgeComponents
 import dev.arya.arya.bridge.DocumentPickerComponent
 import dev.arya.arya.bridge.ImagePickerComponent
 import dev.arya.arya.bridge.LocalCategorizerComponent
 import dev.arya.arya.bridge.RecorderComponent
+import dev.arya.arya.bridge.SyncComponent
 
 // Registers the Phase 4 bridge components at app startup - see PLAN.md
 // Phase 4. Kotlin equivalent of iOS's
@@ -16,11 +18,24 @@ class AryaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
+        // Real bug found while wiring up Phase 5's SyncComponent: every
+        // bridge component's `message.data<T>()`/`replyTo(event, data)`
+        // calls need `Hotwire.config.jsonConverter` set - it defaults to
+        // `null`, and nothing in Phase 4 ever set it (never caught because
+        // Phase 4's automated tests only exercise the *wrapper* classes
+        // directly, bypassing the actual bridge JSON path - see README's
+        // "Tests" section). `KotlinXJsonConverter` needs every message data
+        // class annotated `@Serializable` (done across all bridge/* files
+        // and `Categorization`) plus the kotlinx.serialization Gradle
+        // plugin (see app/build.gradle.kts).
+        Hotwire.config.jsonConverter = KotlinXJsonConverter()
+
         Hotwire.registerBridgeComponents(
             BridgeComponentFactory("recorder", ::RecorderComponent),
             BridgeComponentFactory("local_categorizer", ::LocalCategorizerComponent),
             BridgeComponentFactory("image_picker", ::ImagePickerComponent),
-            BridgeComponentFactory("document_picker", ::DocumentPickerComponent)
+            BridgeComponentFactory("document_picker", ::DocumentPickerComponent),
+            BridgeComponentFactory("sync", ::SyncComponent)
         )
     }
 }
