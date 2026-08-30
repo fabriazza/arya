@@ -60,6 +60,13 @@ dependencies {
     // (native ML Kit over Tesseract.js).
     implementation("com.google.mlkit:text-recognition:16.0.1")
 
+    // On-device semantic image classification (bridge--image-picker, Phase
+    // 6 decision 7) - a *distinct* signal from OCR (what an image depicts,
+    // not what it says), used even when there's no legible text at all
+    // (e.g. a photo of a cat). Bundled/auto-managed model, same ergonomics
+    // as text-recognition above.
+    implementation("com.google.mlkit:image-labeling:17.0.9")
+
     // On-device PDF text extraction (bridge--document-picker) - PDFium has
     // no ergonomic Android text-extraction API, see PLAN.md's Android PDF
     // decision (confirmed).

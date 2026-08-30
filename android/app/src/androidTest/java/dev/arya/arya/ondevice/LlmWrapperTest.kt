@@ -29,4 +29,20 @@ class LlmWrapperTest {
         assertFalse(result.tags.isEmpty())
         assertFalse(result.summary.isEmpty())
     }
+
+    /**
+     * Phase 6 decision 7: a text-free photo (no OCR text at all, e.g. a
+     * photo of a cat) should still categorize sensibly via the separate
+     * `imageDescription` channel - not merged into `text`, but still
+     * enough on its own for the LLM to produce a valid categorization.
+     */
+    @Test
+    fun categorizesFromImageDescriptionAloneWhenTextIsEmpty() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+        val result = LlmWrapper(context).categorize("", imageDescription = "cat, pet, animal")
+
+        assertFalse(result.category.isEmpty())
+        assertFalse(result.summary.isEmpty())
+    }
 }

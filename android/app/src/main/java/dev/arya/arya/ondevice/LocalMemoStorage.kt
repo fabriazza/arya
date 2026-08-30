@@ -155,4 +155,33 @@ object LocalMemoStorage {
             }
         )
     }
+
+    /**
+     * Phase 6, decision 7: appends an on-device image classification
+     * description to this memo's local `metadata` column - kept separate
+     * from its OCR text (which goes through the normal sourceText/
+     * text_content path instead, same as every other content type).
+     * Ready for Phase 8's local embedding step; this column isn't part of
+     * the sync payload either direction (see PLAN.md Phase 6 decision 7's
+     * "Sync scope note") so it never leaves the device. Creates the
+     * `local_memos` row if this memo hasn't been synced/queued yet (e.g.
+     * still on the creation form, before its first `queueChange`/pull).
+     */
+    suspend fun appendImageDescription(context: Context, memoId: String, description: String) {
+        if (description.isEmpty()) return
+
+        val dao = database(context).localMemoDao()
+        val existing = dao.find(memoId) ?: LocalMemoRecord.empty(memoId)
+
+        val metadata = try {
+            org.json.JSONObject(existing.metadata)
+        } catch (e: Exception) {
+            org.json.JSONObject()
+        }
+        val images = metadata.optJSONArray("images") ?: org.json.JSONArray()
+        images.put(org.json.JSONObject().put("description", description))
+        metadata.put("images", images)
+
+        dao.upsert(existing.copy(metadata = metadata.toString()))
+    }
 }

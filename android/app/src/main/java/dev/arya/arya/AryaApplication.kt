@@ -8,6 +8,7 @@ import dev.hotwire.navigation.config.registerBridgeComponents
 import dev.arya.arya.bridge.DocumentPickerComponent
 import dev.arya.arya.bridge.ImagePickerComponent
 import dev.arya.arya.bridge.LocalCategorizerComponent
+import dev.arya.arya.bridge.LocalLinkFetcherComponent
 import dev.arya.arya.bridge.RecorderComponent
 import dev.arya.arya.bridge.SyncComponent
 
@@ -35,6 +36,7 @@ class AryaApplication : Application() {
             BridgeComponentFactory("local_categorizer", ::LocalCategorizerComponent),
             BridgeComponentFactory("image_picker", ::ImagePickerComponent),
             BridgeComponentFactory("document_picker", ::DocumentPickerComponent),
+            BridgeComponentFactory("local_link_fetcher", ::LocalLinkFetcherComponent),
             BridgeComponentFactory("sync", ::SyncComponent)
         )
     }

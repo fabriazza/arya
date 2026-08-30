@@ -3,6 +3,7 @@ package dev.arya.arya.ondevice
 import android.content.Context
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
+import com.arm.aichat.isModelLoaded
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.reduce
 import kotlinx.serialization.Serializable
@@ -37,13 +38,26 @@ data class Categorization(
  * PLAN.md's Android LLM notes.
  */
 class LlmWrapper(private val context: Context) {
-    private var modelLoaded = false
-
     private suspend fun engine(): InferenceEngine {
         val engine = AiChat.getInferenceEngine(context)
-        engine.state.first { it is InferenceEngine.State.Initialized || it is InferenceEngine.State.ModelReady }
+        val state = engine.state.first {
+            it is InferenceEngine.State.Initialized || it.isModelLoaded
+        }
 
-        if (!modelLoaded) {
+        // Real bug found while adding a second Phase 6 test to this suite
+        // (both calling `LlmWrapper(context).categorize(...)` in the same
+        // instrumented process/app session, matching how production calls
+        // this too - `LocalCategorizerComponent` constructs a fresh
+        // `LlmWrapper` per bridge message): a per-*instance* `modelLoaded`
+        // flag is useless here since `AiChat.getInferenceEngine` returns a
+        // process-wide singleton engine but a brand new `LlmWrapper`
+        // (with its own fresh `false` flag) is created on every call - the
+        // second call would call `engine.loadModel(...)` again and crash
+        // with "Cannot load model in ModelReady!" (the engine's own
+        // load-once state-machine guard). Fixed by checking the engine's
+        // *actual* shared state (`isModelLoaded`) instead of a private
+        // per-instance flag that can never be true on a fresh instance.
+        if (!state.isModelLoaded) {
             val modelFile = File(ModelDownloader.modelsDir(context), "SmolLM2-360M-Instruct-Q4_K_M.gguf")
             ModelDownloader.ensureDownloaded(MODEL_URL, modelFile)
             engine.loadModel(modelFile.absolutePath)
@@ -56,15 +70,19 @@ class LlmWrapper(private val context: Context) {
                 "You are a note-organizing assistant. Always reply with a single JSON object: " +
                     "{\"title\": ..., \"category\": ..., \"tags\": [...], \"summary\": ...}. No other text."
             )
-            modelLoaded = true
         }
         return engine
     }
 
-    suspend fun categorize(text: String): Categorization {
+    suspend fun categorize(text: String, imageDescription: String = ""): Categorization {
         val engine = engine()
+        val noteSection = if (imageDescription.isNotEmpty()) {
+            "Note: \"$text\"\nImage content: \"$imageDescription\""
+        } else {
+            "Note: \"$text\""
+        }
         val prompt = """
-            Note: "$text"
+            $noteSection
 
             Categories: Work, Personal, Idea, Recipe, Travel, Note, Reminder, Other.
 
