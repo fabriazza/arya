@@ -20,6 +20,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             LocalCategorizerComponent.self,
             ImagePickerComponent.self,
             DocumentPickerComponent.self,
+            LocalLinkFetcherComponent.self,
             SyncComponent.self
         ])
         return true

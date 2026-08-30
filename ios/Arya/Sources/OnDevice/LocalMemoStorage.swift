@@ -190,6 +190,35 @@ enum LocalMemoStorage {
         guard case .string(let id)? = params["memo[id]"] else { return nil }
         return id
     }
+
+    /// Phase 6, decision 7: appends an on-device image classification
+    /// description to this memo's local `metadata` column - kept
+    /// separate from its OCR text (which goes through the normal
+    /// sourceText/text_content path instead, same as every other content
+    /// type). Ready for Phase 8's local embedding step; this column isn't
+    /// part of the sync payload either direction (see PLAN.md Phase 6
+    /// decision 7's "Sync scope note") so it never leaves the device.
+    /// Creates the `local_memos` row if this memo hasn't been synced/
+    /// queued yet (e.g. still on the creation form, before its first
+    /// `queueChange`/pull).
+    static func appendImageDescription(memoId: String, description: String) {
+        guard !description.isEmpty else { return }
+
+        try? dbQueue.write { db in
+            var record = (try LocalMemoRecord.fetchOne(db, key: memoId)) ?? LocalMemoRecord.empty(id: memoId)
+
+            var metadata = (try? JSONSerialization.jsonObject(with: Data(record.metadata.utf8))) as? [String: Any] ?? [:]
+            var images = metadata["images"] as? [[String: Any]] ?? []
+            images.append([ "description": description ])
+            metadata["images"] = images
+
+            if let data = try? JSONSerialization.data(withJSONObject: metadata),
+               let json = String(data: data, encoding: .utf8) {
+                record.metadata = json
+                try record.save(db)
+            }
+        }
+    }
 }
 
 // MARK: - Wire types (shared with SyncComponent.swift)

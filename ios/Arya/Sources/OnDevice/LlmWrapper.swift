@@ -46,10 +46,20 @@ actor LlmWrapper {
     }
 
     /// Categorizes assembled text (typed text, voice transcript, image OCR
-    /// text, document extracted text, or the spec section 5.F "mixed"
-    /// composite string) into `{title, category, tags, summary}`.
-    func categorize(text: String) async throws -> Categorization {
+    /// text, document extracted text, or a joined `mixed` composite) into
+    /// `{title, category, tags, summary}`. `imageDescription` (Phase 6
+    /// decision 7) is the on-device image classifier's semantic label-based
+    /// description, kept as a separately-labeled prompt section rather than
+    /// merged into `text` - mirrors the cloud CategorizeJob's prompt
+    /// composition, so a text-free photo (no OCR match at all) still gets
+    /// categorized sensibly.
+    func categorize(text: String, imageDescription: String = "") async throws -> Categorization {
         let bot = try await loadedBot()
+
+        var noteSection = "Note: \"\(text)\""
+        if !imageDescription.isEmpty {
+            noteSection += "\nImage content: \"\(imageDescription)\""
+        }
 
         let prompt = """
         Write a short title, pick one category, list 1-3 tags, and write a \
@@ -57,7 +67,7 @@ actor LlmWrapper {
 
         Categories: Work, Personal, Idea, Recipe, Travel, Note, Reminder, Other.
 
-        Note: "\(text)"
+        \(noteSection)
         """
 
         let result = try await bot.respond(to: prompt, as: Categorization.self)

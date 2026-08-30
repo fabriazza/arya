@@ -34,4 +34,37 @@ final class OcrWrapperTests: XCTestCase {
         )
         #endif
     }
+
+    /// Phase 6 decision 7: `classify` is a *distinct* on-device signal from
+    /// `recognizeText` (what the image depicts, not what it says), used
+    /// even for text-free photos. `VNClassifyImageRequest` is a different
+    /// Vision request type than `VNRecognizeTextRequest` and isn't known
+    /// to share the latter's Simulator-only zero-results limitation, so
+    /// this isn't skipped there - it only asserts the call completes
+    /// without throwing and returns a String, since the only bundled
+    /// fixture (a rendered text page, not a real-world photo) doesn't
+    /// give a meaningful string to assert specific labels against - a
+    /// proper photo fixture would be needed for that, see
+    /// test_fixtures/on_device/README.md.
+    /// Phase 6 decision 7: `classify` is a *distinct* on-device signal from
+    /// `recognizeText` (what the image depicts, not what it says), used
+    /// even for text-free photos. Discovered running this suite:
+    /// `VNClassifyImageRequest` has its *own* Simulator limitation, distinct
+    /// from `VNRecognizeTextRequest`'s (silent empty results) - it throws
+    /// "Failed to create espresso context" (a Core ML backend issue) on
+    /// Simulator instead, so this is skipped there too, same as OCR's test
+    /// above. Run on a real device to actually exercise it.
+    func testClassifiesBundledImageFixtureWithoutThrowing() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("VNClassifyImageRequest fails to create a Core ML context in the iOS Simulator - run on a real device")
+        #else
+        guard let imagePath = Bundle(for: Self.self).path(forResource: "image_sample", ofType: "png") else {
+            XCTFail("Missing image_sample.png fixture")
+            return
+        }
+
+        let description = try OcrWrapper.classify(imagePath: imagePath)
+        XCTAssertNotNil(description as String?)
+        #endif
+    }
 }

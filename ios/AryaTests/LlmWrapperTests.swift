@@ -24,4 +24,17 @@ final class LlmWrapperTests: XCTestCase {
         XCTAssertFalse(result.tags.isEmpty)
         XCTAssertFalse(result.summary.isEmpty)
     }
+
+    /// Phase 6 decision 7: a text-free photo (no OCR text at all, e.g. a
+    /// photo of a cat) should still categorize sensibly via the separate
+    /// `imageDescription` channel - not merged into `text`, but still
+    /// enough on its own for the LLM to produce a valid categorization.
+    func testCategorizesFromImageDescriptionAloneWhenTextIsEmpty() async throws {
+        let result = try await LlmWrapper.shared.categorize(
+            text: "", imageDescription: "cat, pet, animal"
+        )
+
+        XCTAssertFalse(result.category.isEmpty)
+        XCTAssertFalse(result.summary.isEmpty)
+    }
 }
