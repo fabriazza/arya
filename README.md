@@ -23,8 +23,14 @@ currently-active implementation plan):
       real native Swift (iOS, `ios/`) and Kotlin (Android, `android/`)
       bridges for on-device STT (WhisperKit/whisper.cpp), LLM categorization
       (LLM.swift/llama.cpp + SmolLM2), OCR (Vision/ML Kit), and document
-      text extraction (PDFKit/pdfbox-android). On-device SQLite + sync is
-      Phase 5, not yet started.
+      text extraction (PDFKit/pdfbox-android).
+- [x] **Phase 5** — Local database + sync: on-device SQLite index
+      (GRDB on iOS, Room on Android) mirroring memo metadata, a 5th bridge
+      component (`bridge--sync`) that pulls metadata down and pushes
+      locally-queued changes up through the already-authenticated WebView
+      (no new auth needed), an offline-create fallback queue for local-mode
+      memo creation, and a minimal `Memo#update` (title/category/summary/
+      tags). sqlite-vec itself is deferred to Phase 8 - see `PLAN.md`.
 - [ ] Phase 6 — Multimodal content flows (text/link/image/document, both modes)
 - [ ] Phase 7 — Mode transition (`convert_to_cloud` / `convert_to_local`)
 - [ ] Phase 8 — Semantic search (pgvector / sqlite-vec)
@@ -94,8 +100,15 @@ calls, no real API keys needed to run the suite.
   (`app/javascript/controllers/local_privacy_guard_controller.js`) disables
   those fields client-side too, but the model validations hold regardless of
   client behavior.
+* **Metadata sync + editing (Phase 5)**: `GET /memos/sync.json`
+  (`MemosController#sync`, optional `updated_since`) returns a metadata-only
+  JSON list (no `text_content`, no attachment URLs) for the on-device SQLite
+  index. `PATCH /memos/:id` (`MemosController#update`) is deliberately
+  narrow - only title/category/summary/tags - used both by a minimal
+  browser edit page (`/memos/:id/edit`) and by the native sync push path.
+  See "Mobile shells" below for the native side.
 
-## Mobile shells (Phase 4)
+## Mobile shells (Phase 4 + 5)
 
 Two thin Hotwire Native apps wrap this same Rails app - no separate mobile
 codebase for the UI, just native bridge components for on-device STT/LLM/
@@ -131,10 +144,18 @@ and decisions.
   (on-device audio capture + WhisperKit STT), `LocalCategorizerComponent`
   (on-device SmolLM2 categorization via LLM.swift), `ImagePickerComponent`
   (`PHPickerViewController` + Vision OCR), `DocumentPickerComponent`
-  (`UIDocumentPickerViewController` + PDFKit text extraction). Each wraps an
-  on-device model/library in `ios/Arya/Sources/OnDevice/` - see file
-  comments for the exact wire protocol each speaks with its web-side
-  Stimulus counterpart in `app/javascript/controllers/bridge/`.
+  (`UIDocumentPickerViewController` + PDFKit text extraction),
+  `SyncComponent` (Phase 5: on-device SQLite index + sync, see below).
+  Each wraps an on-device model/library in `ios/Arya/Sources/OnDevice/` -
+  see file comments for the exact wire protocol each speaks with its
+  web-side Stimulus counterpart in `app/javascript/controllers/bridge/`.
+- **Local database + sync (Phase 5)**: `LocalMemoStorage.swift` also owns
+  a GRDB-backed `local_memos` SQLite table (metadata mirror + a generic
+  pending-change queue), driven entirely by `bridge--sync`
+  (`app/javascript/controllers/bridge/sync_controller.js`) pulling/pushing
+  through the WebView's already-authenticated session - no separate native
+  networking/auth. See `PLAN.md`'s Phase 5 section for the full protocol
+  and the offline-create fallback design.
 - **Models**: WhisperKit's multilingual `base` model and
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M) are both downloaded
   on-demand on first use (not bundled in the repo/git) - expect the first
@@ -143,12 +164,18 @@ and decisions.
 - **Tests**: `ios/AryaTests/` has one XCTest per on-device wrapper
   (Whisper/Llm/Ocr/Pdf), exercised against real fixture files in
   `test_fixtures/on_device/` (not fake audio/images - real TTS speech, a
-  real rendered PDF, a real rasterized OCR image).
+  real rendered PDF, a real rasterized OCR image), plus
+  `LocalMemoStorageTests` (Phase 5) for the SQLite index/sync layer.
   ```bash
   cd ios
   xcodebuild test -project Arya.xcodeproj -scheme Arya \
-    -destination 'platform=iOS Simulator,name=iPhone 17'
+    -destination 'platform=iOS Simulator,name=iPhone 17' \
+    -skipMacroValidation -skipPackagePluginValidation
   ```
+  The `-skipMacroValidation -skipPackagePluginValidation` flags work around
+  Xcode's interactive "macro must be enabled" trust prompt for LLM.swift's
+  macro (normally clicked through once in the Xcode GUI; needed for every
+  CLI `xcodebuild` invocation instead).
   **Known Simulator limitation**: `OcrWrapperTests` auto-skips on the
   Simulator - Vision's `VNRecognizeTextRequest` reliably returns zero
   observations there regardless of `recognitionLevel` (a widely-reported
@@ -203,10 +230,23 @@ and decisions.
   `LocalCategorizerComponent` (on-device SmolLM2 categorization via
   llama.cpp), `ImagePickerComponent` (`PickVisualMedia` + ML Kit OCR),
   `DocumentPickerComponent` (`OpenDocument` + pdfbox-android text
-  extraction). Each wraps an on-device model/library in
+  extraction), `SyncComponent` (Phase 5: on-device SQLite index + sync,
+  see below). Each wraps an on-device model/library in
   `app/src/main/java/dev/arya/arya/ondevice/` - see file comments for
   the exact wire protocol each speaks with its web-side Stimulus
   counterpart in `app/javascript/controllers/bridge/`.
+- **Local database + sync (Phase 5)**: `LocalMemoStorage.kt` also owns a
+  Room-backed `local_memos` table (metadata mirror + a generic
+  pending-change queue), driven entirely by `bridge--sync` pulling/pushing
+  through the WebView's already-authenticated session. **Real bug found
+  while wiring this up (affects all of Phase 4's bridge components, not
+  just this one):** `Hotwire.config.jsonConverter` defaults to `null` and
+  nothing set it, so every `message.data<T>()`/`replyTo(...)` call would
+  have thrown at runtime the first time a real message round-tripped -
+  fixed in `AryaApplication.kt` by registering `KotlinXJsonConverter()`
+  (needs the kotlinx.serialization Gradle plugin + `@Serializable` on
+  every message data class, both added). See `PLAN.md`'s Phase 5 section
+  for details.
 - **Models**: whisper.cpp's multilingual `base` ggml model and
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M) are both downloaded
   on-demand on first use by `ModelDownloader.kt` (not bundled in the repo/
@@ -217,9 +257,10 @@ and decisions.
 - **Tests**: `app/src/androidTest/java/dev/arya/arya/ondevice/` has
   one instrumented test per on-device wrapper (Whisper/Llm/Ocr/Pdf),
   exercised against the same real fixture files as iOS
-  (`test_fixtures/on_device/`, copied into `app/src/androidTest/assets/`).
+  (`test_fixtures/on_device/`, copied into `app/src/androidTest/assets/`),
+  plus `LocalMemoStorageTest` (Phase 5) for the SQLite index/sync layer.
   Unlike iOS's Simulator (where Vision OCR is unreliable), ML Kit works
-  fine on the emulator, so none of these are skipped here - all 4 run for
+  fine on the emulator, so none of these are skipped here - all run for
   real, including the two model-downloading ones.
   ```bash
   cd android

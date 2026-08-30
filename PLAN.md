@@ -394,3 +394,241 @@ requirement).
 - Phase 7: `convert_to_cloud`/`convert_to_local` transition actions.
 - Phase 8: semantic search UI, now over on-device embeddings too (not just
   cloud) once Phase 5's local index exists.
+
+---
+
+# Arya — Phase 5 Plan (Local Database + Sync)
+
+## Context
+Spec: `/Users/fabrizioazzarri/Downloads/arya_prompt.md`, §8 Phase 5 —
+on-device SQLite (metadata cache + refs to local content files) on both
+platforms, sync logic (pull metadata down on startup, push local changes up
+in background), sqlite-vec groundwork for future local semantic search.
+
+Phase 4 left a `TODO(Phase 5)` marker: no on-device index/query layer
+existed, and a local-mode memo's metadata was pushed to Rails synchronously
+as part of the same Turbo form submit that created it, with nothing
+surviving being offline at creation time, and no `MemosController#update`/
+edit UI at all.
+
+## Decisions (confirmed with user)
+1. **Offline creation — additive queue-on-failure.** The existing online
+   path (native processes → Turbo form POST → redirect to `show`) is
+   unchanged. Only when that submission fails (offline, or a pre-flight
+   `navigator.onLine` check) does the client fall back to a native
+   `pending_create`-style queued row, pushed later by `bridge--sync`.
+2. **Sync transport — bridge-mediated, not OS-level background sync.** A
+   Stimulus bridge controller inside the already-authenticated WebView does
+   the actual `fetch()` calls; native only reads/writes its local SQLite
+   index. Trade-off accepted: sync only runs while a Rails page is open in
+   the app. True `WorkManager`/`BGTaskScheduler` background sync would need
+   a new token-auth mechanism (none exists) - out of scope.
+3. **Sync content scope — metadata only, both directions, all memos**
+   regardless of privacy mode. Cloud-mode memos' actual content is not
+   downloaded/cached on-device this phase.
+4. **UI scope — data layer only, log line for visible proof.** No new
+   native screen; a log line after each sync pass is the only observable
+   artifact, verified via automated tests rather than manual UI.
+5. **sqlite-vec deferred entirely to Phase 8** (not just its usage - the
+   dependency/extension-loading integration itself). Both platforms' local
+   schema has an inert nullable `embedding` column; nothing loads an
+   extension or writes to it this phase. (`arya_prompt.md` lives outside
+   this repo's working directory, so it wasn't edited directly - this
+   deviation is recorded here instead, per the user's "if necessary update
+   it" answer.)
+6. **SQLite library — GRDB.swift (iOS), Room (Android).** Room's stock
+   driver is fine precisely because sqlite-vec/extension-loading is
+   deferred (decision 5).
+7. **`Memo#update` added now** (not just retry-of-failed-creates) - a
+   minimal edit action/view (title/category/summary/tags only) gives
+   `bridge--sync`'s push path a real "existing memo changed locally" case.
+
+## Architecture (as built)
+
+### Rails: sync + update surface
+- `config/routes.rb`: `resources :memos, only: %i[index show new create edit update]`
+  plus a collection route `get :sync` (`GET /memos/sync.json`).
+- `MemosController#sync`: `current_user.memos`, optional `updated_since`
+  (ISO8601) narrows to an incremental pull; renders
+  `app/views/memos/sync.json.jbuilder` - id/title/category/tags/summary/
+  privacy_mode/content_type/processing_status/created_at/updated_at only.
+  No `text_content`, no attachment URLs (matches decision 3 and the
+  existing `no_text_content_when_local`/`no_attachments_when_local`
+  server-side privacy guards).
+- `MemosController#edit`/`#update`: new minimal `edit.html.erb` (plain
+  form, not the bridge-heavy `_form.html.erb` - privacy_mode/content_type/
+  attachments aren't editable here). `memo_update_params` permits only
+  `title`/`category`/`summary`/`tags: []`. Browser edits submit a
+  comma-separated `tags_csv` field (simpler manual-editing UX); the native
+  push path sends a proper `memo[tags][]` array - both converge on the
+  same action. Both HTML (browser) and JSON (native push, `head :no_content`
+  / `render json: errors`) formats are supported; `#create` also gained a
+  JSON format for the same reason (native's queued-create replay).
+- Params sent outside what `memo_update_params`/`memo_params` declare
+  raise `ActionController::UnpermittedParameters` (400) rather than being
+  silently dropped - this is Rails 8's `params.expect` strict-permitted-
+  params default (`action_on_unpermitted_parameters`), not custom code, but
+  it does mean privacy_mode/content_type/text_content are unreachable via
+  `#update` two ways over (never permitted, and attempting to smuggle them
+  in fails the whole request) - see the controller test exercising this.
+
+### Bridge: `bridge--sync` (5th bridge component)
+- Attached on `app/views/layouts/application.html.erb`'s `<body>`, so it
+  connects on every full-page Hotwire Native visit.
+- **Real constraint discovered while implementing (not knowable from the
+  plan alone):** the vendored `@hotwired/hotwire-native-bridge` JS library
+  (`vendor/javascript/@hotwired--hotwire-native-bridge.js`) only supports
+  *web-initiated* messages - `BridgeComponent#send(event, data, callback)`
+  always originates from JS; native never spontaneously pushes a message.
+  So the protocol is web-initiated throughout (`pullState`, `applyPull`,
+  `pendingChanges`, `pushResult`, `queueChange`), even though conceptually
+  "native tells web what to sync" - see `sync_controller.js`'s header
+  comment for the full protocol write-up. This is a real constraint of the
+  actual library, not a design choice, and both native implementations
+  (Swift and Kotlin) are shaped around it: all logic is request/reply, no
+  native-initiated push.
+- Offline-create fallback wired via `turbo:submit-start`/`turbo:submit-end`
+  listeners on `document` (so they fire regardless of which page rendered
+  the form), gated on a new `data-arya-memo-create-form="true"` attribute
+  on the create form plus the checked `privacy_mode` radio. Captured form
+  fields (`FormData`, which already excludes disabled cloud-only inputs -
+  local mode's `local-privacy-guard` controller disables them) are handed
+  to native as an opaque `params` blob; a live `X-CSRF-Token` header
+  (read from the page's meta tag at replay time) is used for every
+  bridge--sync-initiated fetch, rather than trusting a possibly-stale
+  captured `authenticity_token`.
+
+### iOS
+- Added GRDB.swift via SPM (`project.yml`). `LocalMemoStorage.swift`
+  gained a `local_memos` table (GRDB migration), `SyncMemoPayload`
+  (Decodable, snake_case `CodingKeys` matching the Rails JSON verbatim),
+  `ParamValue` (a hand-written `Codable` enum - `.string`/`.array` - since
+  Swift's `Codable` has no built-in heterogeneous-dictionary-value type),
+  `LocalMemoRecord` (GRDB row type), and `PendingChange` plus the
+  `latestUpdatedAt`/`applyPull`/`pendingChanges`/`queueChange`/
+  `markPushResult` functions `SyncComponent.swift` calls.
+- **Real environment issue found only by building (unrelated to GRDB
+  itself):** `xcodebuild test` failed with "Cannot code sign because the
+  target does not have an Info.plist file" for `AryaTests` on a clean
+  `xcodegen generate` - reproduced identically on unmodified Phase 4 code,
+  so this was a pre-existing latent issue (likely an Xcode/xcodegen version
+  drift since Phase 4 was last verified), not something this phase
+  introduced. Fixed by adding `GENERATE_INFOPLIST_FILE: YES` to the
+  `AryaTests` target's settings in `project.yml`.
+- **Real Xcode/SPM friction found only by building:** a fresh package
+  resolution failed with `error: Macro "LLMMacrosImplementation" from
+  package "LLM" must be enabled before it can be used` (Xcode's interactive
+  macro-trust prompt, normally clicked through in the GUI). Worked around
+  for CLI builds with `xcodebuild ... -skipMacroValidation
+  -skipPackagePluginValidation` - not a Phase 5-specific issue, but needed
+  for every `xcodebuild` invocation in this environment going forward
+  (documented in README).
+- `AryaTests/LocalMemoStorageTests.swift` (5 tests) exercises
+  `applyPull`/`queueChange`/`pendingChanges`/`markPushResult` directly
+  against the real (file-backed, not in-memory) `LocalMemoStorage.dbQueue`
+  - each test uses its own fresh UUID and only asserts about the row(s) it
+  created, so tests don't interfere with each other or prior runs, mirroring
+  how the rest of the suite already shares one Simulator app container.
+
+### Android
+- Added Room (`androidx.room:room-runtime`/`room-ktx`/`room-compiler` via
+  KSP) and kotlinx.serialization (`kotlinx-serialization-json` + the
+  `org.jetbrains.kotlin.plugin.serialization` Gradle plugin) to
+  `app/build.gradle.kts`. New `LocalMemoDatabase.kt`: `LocalMemoRecord`
+  (`@Entity`), `LocalMemoDao`, `LocalMemoDatabase`, `SyncMemoPayload`
+  (`@Serializable`, `@SerialName` mapping to the Rails JSON's snake_case
+  keys), `ParamValue` (a sealed class + hand-written `KSerializer`, same
+  reasoning as iOS's enum), `PendingChange`. `LocalMemoStorage.kt` gained
+  the Room `Database`/DAO accessor plus the same five sync functions as
+  iOS, as `suspend fun`s (Room's recommended pattern - safe to call from
+  the bridge components' existing `Dispatchers.Main` coroutine scope
+  without blocking the main thread).
+- **Real, more consequential bug found only by reading the actual library
+  source (not guessable from the plan or from Phase 4's own code, which
+  never actually exercised this path):** every existing bridge component's
+  `message.data<T>()`/`replyTo(event, data)` calls route through
+  `Hotwire.config.jsonConverter`, which **defaults to `null`** - nothing in
+  Phase 4 ever set it. Every one of those calls (Recorder, LocalCategorizer,
+  ImagePicker, DocumentPicker - all four Phase 4 bridge components, not
+  just this phase's new one) would have thrown
+  `IllegalStateException("A Hotwire.config.jsonConverter must be set...")`
+  at runtime the first time a real message round-tripped. This was never
+  caught because Phase 4's automated instrumented tests only exercise the
+  *wrapper* classes directly (`WhisperWrapper`, `LlmWrapper`, etc.),
+  bypassing the actual bridge JSON path entirely - see README's "Tests"
+  section for that pattern. Fixed by registering
+  `Hotwire.config.jsonConverter = KotlinXJsonConverter()` in
+  `AryaApplication.kt`, which in turn required annotating every existing
+  bridge message data class (and `Categorization`) `@Serializable` and
+  adding the kotlinx.serialization compiler plugin - a larger, cross-
+  cutting fix than this phase's plan anticipated, but necessary for
+  `SyncComponent` (and, retroactively, all of Phase 4's bridge components)
+  to actually work at runtime rather than just compile.
+- `app/src/androidTest/.../LocalMemoStorageTest.kt` (5 tests) mirrors iOS's
+  test file exactly (same fresh-UUID-per-test isolation strategy), run for
+  real on the same hand-crafted `NeoMind_API36` emulator AVD from Phase 4.
+
+## Files modified / created
+- `config/routes.rb`, `app/controllers/memos_controller.rb` (`#sync`,
+  `#edit`, `#update`, `memo_update_params`, JSON format on `#create`)
+- `app/views/memos/sync.json.jbuilder`, `app/views/memos/edit.html.erb`
+  (new); `_memo.html.erb` (Edit link); `layouts/application.html.erb`
+  (`bridge--sync` on `<body>`); `_form.html.erb`
+  (`arya_memo_create_form` data attribute)
+- `app/javascript/controllers/bridge/sync_controller.js` (new)
+- `test/controllers/memos_controller_test.rb` (+10 tests: sync scoping/
+  shape/`updated_since`, update HTML/JSON/scoping/unpermitted-params),
+  `test/fixtures/memos.yml` (+`other_user_cloud_text` fixture)
+- iOS: `ios/project.yml` (GRDB package, `GENERATE_INFOPLIST_FILE` fix),
+  `LocalMemoStorage.swift` (DB layer + wire types), new
+  `Sources/Bridge/SyncComponent.swift`, `AppDelegate.swift` (registration),
+  new `AryaTests/LocalMemoStorageTests.swift`
+- Android: `build.gradle.kts` (KSP + serialization plugins),
+  `app/build.gradle.kts` (Room + serialization deps, bug-fix comment), new
+  `ondevice/LocalMemoDatabase.kt`, `LocalMemoStorage.kt` (sync functions),
+  new `bridge/SyncComponent.kt`, `AryaApplication.kt` (jsonConverter fix +
+  registration), `@Serializable` added to all Phase 4 bridge message
+  classes + `Categorization`, new
+  `androidTest/.../LocalMemoStorageTest.kt`
+
+## Verification (results)
+- **Rails**: `bin/rails test` - 54 runs, 147 assertions, 0 failures, 0
+  errors (up from 46/118 - all new assertions are additive, no regressions
+  to Phases 1-4). `bin/rubocop` clean on all changed Ruby files.
+- **iOS**: `xcodebuild build` succeeds. `xcodebuild test` (Simulator) - 9
+  tests, 1 skipped (the pre-existing documented Simulator OCR limitation),
+  0 failures - includes the 5 new `LocalMemoStorageTests` plus all 4
+  Phase 4 wrapper tests unchanged.
+- **Android**: `./gradlew assembleDebug` succeeds. Full instrumented suite
+  on a real (scripted, headless) emulator boot - 9 tests, 0 failures,
+  includes the 5 new `LocalMemoStorageTest` cases plus all 4 Phase 4
+  wrapper tests unchanged (also incidentally re-verifies the
+  jsonConverter/`@Serializable` fix didn't break any existing wrapper
+  usage, though it doesn't exercise the bridge JSON path itself - see
+  "Not verified" below).
+- **Not verified (left to the user, same as Phase 4's precedent for
+  anything needing real device/manual interaction):** an actual end-to-end
+  manual pass - opening the app on a real device or simulator/emulator,
+  creating a local-mode memo with the Rails server reachable (confirming
+  the unchanged online path still works through the real WebView/bridge),
+  then stopping `bin/dev`/enabling airplane mode and confirming a queued
+  create appears in the log line and later drains once reconnected. This
+  requires actually driving the WebView + native bridge message round-trip
+  live, which isn't scriptable in this environment - the automated tests
+  above cover every function `SyncComponent`/`bridge--sync` call, but not
+  the live end-to-end message passing itself, particularly on Android where
+  the jsonConverter fix (found by reading source, not by triggering the
+  failure live) was never actually exercised via a real WebView round-trip
+  either. Flagging this explicitly rather than claiming more than was
+  actually checked.
+
+## After this phase (roadmap, not in this plan's scope)
+- Phase 6: multimodal content flows / creation-flow UI polish, and likely
+  where privacy-mode/content-type editing (beyond this phase's minimal
+  title/category/tags/summary update) would live if ever added.
+- Phase 7: `convert_to_cloud`/`convert_to_local` transition actions.
+- Phase 8: semantic search - local embedding generation
+  (`all-MiniLM-L6-v2` or similar) + sqlite-vec extension integration
+  (deferred whole-cloth from this phase, decision 5) + search UI, now that
+  Phase 5's local index exists to query.
+
