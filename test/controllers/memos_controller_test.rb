@@ -109,4 +109,119 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_entity
   end
+
+  # Phase 5: GET /memos/sync.json - metadata-only pull sync target for
+  # the on-device `bridge--sync` component, see PLAN.md "Rails: new sync +
+  # update surface".
+
+  test "sync requires authentication" do
+    get sync_memos_url(format: :json)
+    assert_response :unauthorized
+  end
+
+  test "sync without updated_since returns the current user's full metadata list, excluding other users' memos" do
+    sign_in @user
+
+    get sync_memos_url(format: :json)
+    assert_response :success
+
+    ids = JSON.parse(response.body).map { |m| m["id"] }
+    assert_includes ids, memos(:cloud_text).id
+    assert_includes ids, memos(:local_voice).id
+    assert_not_includes ids, memos(:other_user_cloud_text).id
+  end
+
+  test "sync payload is metadata-only - no text_content, no attachment URLs" do
+    sign_in @user
+
+    get sync_memos_url(format: :json)
+    assert_response :success
+
+    payload = JSON.parse(response.body).find { |m| m["id"] == memos(:cloud_text).id }
+    assert_equal(
+      %w[id title category tags summary privacy_mode content_type processing_status created_at updated_at].sort,
+      payload.keys.sort
+    )
+  end
+
+  test "sync honors updated_since, narrowing to an incremental pull" do
+    sign_in @user
+
+    old_memo = memos(:cloud_text)
+    old_memo.update_column(:updated_at, 2.days.ago)
+
+    recent_memo = memos(:local_voice)
+    recent_memo.update_column(:updated_at, 1.hour.ago)
+
+    get sync_memos_url(format: :json), params: { updated_since: 1.day.ago.iso8601 }
+    assert_response :success
+
+    ids = JSON.parse(response.body).map { |m| m["id"] }
+    assert_includes ids, recent_memo.id
+    assert_not_includes ids, old_memo.id
+  end
+
+  # Phase 5: PATCH /memos/:id - minimal update (title/category/summary/tags
+  # only, see PLAN.md decision 7). Exercised both as a plain browser edit
+  # (HTML, `tags_csv`) and as `bridge--sync`'s `pending_update` push shape
+  # (JSON, `memo[tags][]`).
+
+  test "update (HTML, browser edit form) changes title/category/summary/tags" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    patch memo_url(memo), params: {
+      memo: { title: "Updated title", category: "Work", summary: "Updated summary" },
+      tags_csv: "one, two , three"
+    }
+
+    assert_redirected_to memo_url(memo)
+    memo.reload
+    assert_equal "Updated title", memo.title
+    assert_equal "Work", memo.category
+    assert_equal "Updated summary", memo.summary
+    assert_equal %w[one two three], memo.tags
+  end
+
+  test "update (JSON, native bridge--sync push) returns 204 and applies the change" do
+    sign_in @user
+    memo = memos(:local_voice)
+
+    patch memo_url(memo, format: :json), params: { memo: { title: "Renamed on-device", tags: [ "a", "b" ] } }
+
+    assert_response :no_content
+    memo.reload
+    assert_equal "Renamed on-device", memo.title
+    assert_equal %w[a b], memo.tags
+  end
+
+  test "update rejects unpermitted params (privacy_mode, content_type, text_content are not editable here)" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    # `params.expect`'s strict permitted-params shape (Rails 8) raises on
+    # any key `memo_update_params` doesn't declare, rather than silently
+    # dropping it - so attempting to smuggle these in fails the whole
+    # request (400), rather than a redirect with the extra fields quietly
+    # ignored. Either way, they're not editable via this action.
+    patch memo_url(memo), params: {
+      memo: { privacy_mode: "local", content_type: "voice", text_content: "smuggled in" }
+    }
+
+    assert_response :bad_request
+    memo.reload
+    assert_equal "cloud", memo.privacy_mode
+    assert_equal "text", memo.content_type
+    assert_equal "Milk, eggs, bread", memo.text_content
+  end
+
+  test "update is scoped to the current user (404 for someone else's memo)" do
+    sign_in @user
+    other_memo = memos(:other_user_cloud_text)
+
+    patch memo_url(other_memo), params: { memo: { title: "hijacked" } }
+
+    assert_response :not_found
+    assert_not_equal "hijacked", other_memo.reload.title
+  end
 end

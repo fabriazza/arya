@@ -23,7 +23,7 @@
     <%= javascript_importmap_tags %>
   </head>
 
-  <body>
+  <body data-controller="bridge--sync" data-action="turbo:submit-start@document->bridge--sync#handleSubmitStart turbo:submit-end@document->bridge--sync#handleSubmitEnd">
     <p class="notice"><%= notice %></p>
     <p class="alert"><%= alert %></p>
     <%= yield %>

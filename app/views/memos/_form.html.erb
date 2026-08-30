@@ -8,6 +8,11 @@ memo_id = memo.id.presence || SecureRandom.uuid
 <%= form_with model: memo, class: "space-y-4", data: {
   controller: "recorder bridge--recorder bridge--local-categorizer bridge--image-picker bridge--document-picker local-privacy-guard",
   recorder_privacy_mode_value: memo.privacy_mode,
+  # Phase 5: lets bridge--sync's document-level turbo:submit-start/-end
+  # handlers recognize this specific form (vs. any other form on the
+  # page) without a fragile CSS selector - see PLAN.md "Offline-create
+  # fallback".
+  arya_memo_create_form: "true",
   action: [
     "bridge--recorder:transcribed->bridge--local-categorizer#organize",
     "bridge--image-picker:extracted->bridge--local-categorizer#organize",

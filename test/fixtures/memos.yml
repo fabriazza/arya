@@ -26,3 +26,16 @@ local_voice:
   document_urls: []
   link_urls: []
   metadata: {}
+
+other_user_cloud_text:
+  user: two
+  title: Someone else's note
+  category: Personal
+  tags: []
+  privacy_mode: cloud
+  content_type: text
+  text_content: Not visible to user one
+  image_urls: []
+  document_urls: []
+  link_urls: []
+  metadata: {}

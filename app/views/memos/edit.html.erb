@@ -1,0 +1,53 @@
+<% content_for :title, "Edit memo" %>
+
+<div class="max-w-2xl mx-auto p-4">
+  <%= link_to "&larr; Back to memo".html_safe, @memo, class: "text-sm text-gray-500" %>
+
+  <h1 class="text-2xl font-bold mt-2 mb-4">Edit memo</h1>
+
+  <%
+  # Phase 5 (decision 7): deliberately minimal - only title/category/
+  # summary/tags are editable here. privacy_mode, content_type, and raw
+  # content (text_content/attachments) are not - see PLAN.md decision 7 and
+  # MemosController#memo_update_params. This plain form (no bridge
+  # controllers) exists purely so `bridge--sync`'s `pending_update` push
+  # path has a real "existing memo changed locally" case to exercise, plus
+  # a manual way to trigger one for testing.
+  %>
+  <%= form_with model: @memo, class: "space-y-4" do |f| %>
+    <% if @memo.errors.any? %>
+      <div class="bg-red-50 text-red-700 p-3 rounded">
+        <h2 class="font-semibold"><%= pluralize(@memo.errors.count, "error") %> prohibited this memo from being saved:</h2>
+        <ul class="list-disc list-inside">
+          <% @memo.errors.each do |error| %>
+            <li><%= error.full_message %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
+
+    <div>
+      <%= f.label :title, class: "block text-sm font-medium" %>
+      <%= f.text_field :title, class: "border rounded p-2 w-full" %>
+    </div>
+
+    <div>
+      <%= f.label :category, class: "block text-sm font-medium" %>
+      <%= f.text_field :category, class: "border rounded p-2 w-full" %>
+    </div>
+
+    <div>
+      <%= f.label :summary, class: "block text-sm font-medium" %>
+      <%= f.text_area :summary, rows: 2, class: "border rounded p-2 w-full" %>
+    </div>
+
+    <div>
+      <%= label_tag :tags_csv, "Tags (comma-separated)", class: "block text-sm font-medium" %>
+      <%= text_field_tag :tags_csv, @memo.tags.join(", "), class: "border rounded p-2 w-full" %>
+    </div>
+
+    <div>
+      <%= f.submit "Save changes", class: "px-4 py-2 bg-blue-600 text-white rounded" %>
+    </div>
+  <% end %>
+</div>

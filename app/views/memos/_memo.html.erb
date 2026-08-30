@@ -53,6 +53,12 @@ compact = local_assigns.fetch(:compact, false)
           This memo's content lives only on the device that created it.
         </p>
       <% end %>
+
+      <%
+      # Phase 5 (decision 7): minimal title/category/summary/tags editing
+      # only - see MemosController#update.
+      %>
+      <%= link_to "Edit", edit_memo_path(memo), class: "inline-block mt-4 text-sm text-blue-700" %>
     <% end %>
   </div>
 <% end %>

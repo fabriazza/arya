@@ -1,11 +1,28 @@
 class MemosController < ApplicationController
-  before_action :set_memo, only: %i[show]
+  before_action :set_memo, only: %i[show edit update]
 
   def index
     @memos = current_user.memos.order(created_at: :desc)
   end
 
   def show
+  end
+
+  # Phase 5: metadata-only pull sync target for the on-device `bridge--sync`
+  # component (see PLAN.md "Rails: new sync + update surface"). Returns
+  # only the fields the spec's local SQLite schema mirrors - no
+  # `text_content`, no attachment URLs - matching the same privacy-
+  # conscious shape `no_text_content_when_local`/`no_attachments_when_local`
+  # enforce elsewhere. `updated_since` (ISO8601) narrows to an incremental
+  # sync; omit it for a full pull.
+  def sync
+    @memos = current_user.memos.order(:updated_at)
+    @memos = @memos.where("updated_at > ?", parse_updated_since) if params[:updated_since].present?
+
+    render formats: :json
+  end
+
+  def edit
   end
 
   def new
@@ -21,13 +38,48 @@ class MemosController < ApplicationController
         enqueue_processing(@memo)
         format.html { redirect_to @memo, notice: "Memo was successfully created." }
         format.turbo_stream
+        format.json { head :created, location: @memo }
       else
         format.html { render :new, status: :unprocessable_entity }
+        format.json { render json: @memo.errors, status: :unprocessable_entity }
+      end
+    end
+  end
+
+  # Phase 5: minimal edit surface (title/category/summary/tags only -
+  # privacy_mode/content_type/attachments are not editable here, see
+  # PLAN.md decision 7). Doubles as the target for `bridge--sync`'s
+  # `pending_update` push (JSON format), and as a normal browser edit page
+  # (HTML format).
+  def update
+    attrs = memo_update_params
+    # Browser edit form (edit.html.erb) submits a plain comma-separated
+    # `tags_csv` field rather than `memo[tags][]` array inputs (simpler
+    # UX for manual editing); `bridge--sync`'s native push already sends
+    # a proper `memo[tags][]` array (mirroring the local SQLite row) and
+    # doesn't set `tags_csv`, so this only kicks in for the human path.
+    if params[:tags_csv]
+      attrs = attrs.merge(tags: params[:tags_csv].to_s.split(",").map(&:strip).reject(&:blank?))
+    end
+
+    respond_to do |format|
+      if @memo.update(attrs)
+        format.html { redirect_to @memo, notice: "Memo was successfully updated." }
+        format.json { head :no_content }
+      else
+        format.html { render :edit, status: :unprocessable_entity }
+        format.json { render json: @memo.errors, status: :unprocessable_entity }
       end
     end
   end
 
   private
+
+  def parse_updated_since
+    Time.iso8601(params[:updated_since])
+  rescue ArgumentError, TypeError
+    raise ActionController::BadRequest, "updated_since must be an ISO8601 timestamp"
+  end
 
   def set_memo
     @memo = current_user.memos.find(params[:id])
@@ -40,6 +92,15 @@ class MemosController < ApplicationController
         tags: [], link_urls: []
       ]
     )
+  end
+
+  # Phase 5: deliberately narrower than `memo_params` - privacy_mode,
+  # content_type, text_content, and attachments are not editable via this
+  # action (see PLAN.md decision 7). Can't reintroduce the
+  # no_text_content_when_local/no_attachments_when_local violations by
+  # construction, since neither field is ever permitted here.
+  def memo_update_params
+    params.expect(memo: [ :title, :category, :summary, tags: [] ])
   end
 
   # Cloud mode: attaches the uploaded file(s) via Active Storage.
