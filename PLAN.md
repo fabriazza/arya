@@ -1,7 +1,7 @@
 # Arya — Phase 4 Plan (Full Privacy Mode / On-Device, real native bridges)
 
 ## Context
-Spec: `/Users/fabrizioazzarri/Downloads/neomind_prompt.md`, §8 Phase 4 —
+Spec: `/Users/fabrizioazzarri/Downloads/arya_prompt.md`, §8 Phase 4 —
 native Swift/Kotlin bridges for STT (whisper.cpp/Vosk), local LLM
 categorization (SmolLM2), OCR/document parsing (Tesseract/PDFium), plus a
 local save flow (content stays on-device, only metadata synced to Rails).
