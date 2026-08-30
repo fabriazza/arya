@@ -1,0 +1,1 @@
+class DocumentExtractionError < StandardError; end

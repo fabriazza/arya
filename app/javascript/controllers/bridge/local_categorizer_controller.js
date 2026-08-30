@@ -1,17 +1,29 @@
 import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 
 // On-device LLM categorization for local ("Full Privacy") mode - see
-// PLAN.md Phase 4, bridge component 2.
+// PLAN.md Phase 4, bridge component 2 (revised Phase 6, decisions 5 + 7).
 //
-// Takes whatever text is available for the current content type (typed
-// text, voice transcript, image OCR text, document extracted text, or the
-// spec section 5.F "mixed" composite string) and asks the native app's
-// local LLM (SmolLM2, via LLM.swift / llama.cpp-Android) to categorize it.
+// Joins whatever text is available across every capture section (typed
+// text, voice transcript, image OCR text, document extracted text, link
+// title/description) into one labeled composite string and asks the
+// native app's local LLM (SmolLM2, via LLM.swift / llama.cpp-Android) to
+// categorize it. Also computes `content_type` itself (Phase 6 decision 5:
+// no more manual dropdown) from which sections actually have content -
+// exactly one -> that type, more than one -> "mixed" - written into the
+// hidden `memo[content_type]` field every time `organize` runs.
 //
 // IMPORTANT: replies here use the *same* {title, category, tags, summary}
 // JSON shape as the cloud Categorizer service (app/services/categorizer.rb)
 // so a memo looks/behaves identically regardless of which privacy mode
 // produced it - confirmed decision, see PLAN.md.
+//
+// Phase 6 decision 7: an image's semantic `description` (what it depicts,
+// not what it says) is carried as a *separate* field on the "categorize"
+// message, not folded into the joined `text` - mirrors the cloud
+// CategorizeJob's prompt composition (text_content + a distinctly-labeled
+// image-content section). Native writes it into local SQLite's `metadata`
+// column on reply, for Phase 8's future local embedding step - it is
+// never sent to the server (per Memo's no_text_content_when_local spirit).
 //
 // The reply fills the existing title/category/summary form fields and
 // (re)builds hidden memo[tags][] inputs - it does NOT touch text_content:
@@ -24,13 +36,15 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 //
 // Native counterpart: Phase 4 steps 3-11 (iOS `LocalCategorizerComponent.swift`,
 // Android `LocalCategorizerComponent.kt`). Protocol:
-//   web -> native "categorize" { text }
+//   web -> native "categorize" { text, imageDescription }
 //   native -> web reply         { title, category, tags, summary }
+const LABELS = { voice: "Transcript", image: "Image OCR text", document: "Document text", link: "Link", text: "Text" }
+
 export default class extends BridgeComponent {
   static component = "local_categorizer"
   static targets = [
     "organizeButton", "status", "titleField", "categoryField", "summaryField",
-    "tagsContainer", "tagsDisplay", "sourceText"
+    "tagsContainer", "tagsDisplay", "sourceText", "imageDescription", "contentType"
   ]
 
   connect() {
@@ -38,20 +52,51 @@ export default class extends BridgeComponent {
   }
 
   // Invoked directly (button click) or chained automatically when a
-  // sibling bridge controller (recorder, image_picker, document_picker)
-  // dispatches its own "...:transcribed"/"...:extracted" custom event.
-  organize(event) {
-    const text = event?.detail?.text ?? this.currentSourceText
-    if (!this.enabled || !text) return
+  // sibling bridge controller (recorder, image_picker, document_picker,
+  // local_link_fetcher) dispatches its own "...:transcribed"/
+  // "...:extracted"/"...:fetched" custom event. Always recomputes from
+  // *all* sourceText targets (not just the event that fired) - Phase 6's
+  // auto-inferred `mixed` support means more than one section can have
+  // content at once, so a single event's own text is no longer enough.
+  organize() {
+    if (this.contentTypeTarget) this.contentTypeTarget.value = this.computeContentType()
+
+    const text = this.currentSourceText
+    const imageDescription = this.imageDescriptionTarget?.value?.trim() || ""
+    if (!this.enabled || (!text && !imageDescription)) return
 
     this.statusTarget.textContent = "Organizing on-device…"
-    this.send("categorize", { text }, (message) => {
+    this.send("categorize", { text, imageDescription }, (message) => {
       this.applyCategorization(message.data ?? {})
     })
   }
 
+  // Which sourceText-bearing sections actually have content right now,
+  // keyed by each field's `data-content-type` (set in _form.html.erb).
+  get activeContentTypes() {
+    return [ ...new Set(
+      this.sourceTextTargets
+        .filter((el) => el.value?.trim())
+        .map((el) => el.dataset.contentType)
+        .filter(Boolean)
+    ) ]
+  }
+
+  // Phase 6 decision 5: exactly one active section -> that content_type;
+  // more than one -> "mixed"; none yet -> leave whatever's already there
+  // (e.g. the server-rendered default) rather than clobbering it with "".
+  computeContentType() {
+    const types = this.activeContentTypes
+    if (types.length === 0) return this.contentTypeTarget?.value || ""
+    if (types.length === 1) return types[0]
+    return "mixed"
+  }
+
   get currentSourceText() {
-    return this.sourceTextTargets.map((el) => el.value).find((value) => value?.trim())
+    return this.sourceTextTargets
+      .filter((el) => el.value?.trim())
+      .map((el) => `${LABELS[el.dataset.contentType] || "Text"}: ${el.value.trim()}`)
+      .join("\n\n")
   }
 
   applyCategorization({ title, category, tags, summary }) {

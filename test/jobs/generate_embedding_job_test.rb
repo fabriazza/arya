@@ -44,4 +44,24 @@ class GenerateEmbeddingJobTest < ActiveJob::TestCase
 
     assert_equal "pending", @memo.reload.processing_status
   end
+
+  # Phase 6 decision 7: image descriptions must feed the embedding input
+  # too, so an image-only memo with no OCR text is still searchable by
+  # meaning once Phase 8 ships search.
+  test "embedding input includes image descriptions from metadata" do
+    @memo.update_columns(metadata: { "images" => [ { "description" => "a cat sitting on a windowsill" } ] })
+    vector = Array.new(1536) { 0.001 }
+
+    stub_request(:post, "https://api.openai.com/v1/embeddings")
+      .with { |req| JSON.parse(req.body)["input"].include?("cat sitting on a windowsill") }
+      .to_return(
+        status: 200,
+        body: { data: [ { embedding: vector } ] }.to_json,
+        headers: { "Content-Type" => "application/json" }
+      )
+
+    GenerateEmbeddingJob.perform_now(@memo.id)
+
+    assert @memo.reload.done?
+  end
 end

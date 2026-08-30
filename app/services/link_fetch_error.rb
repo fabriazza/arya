@@ -1,0 +1,1 @@
+class LinkFetchError < StandardError; end

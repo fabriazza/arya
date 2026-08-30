@@ -5,6 +5,7 @@
 label, classes = case memo.processing_status
 when "pending"              then [ "Queued",              "bg-gray-100 text-gray-600" ]
 when "transcribing"         then [ "Transcribing…",        "bg-blue-100 text-blue-700" ]
+when "extracting"           then [ "Extracting…",          "bg-blue-100 text-blue-700" ]
 when "categorizing"         then [ "Categorizing…",        "bg-blue-100 text-blue-700" ]
 when "generating_embedding" then [ "Indexing…",            "bg-blue-100 text-blue-700" ]
 when "done"                 then [ "Done",                 "bg-green-100 text-green-700" ]

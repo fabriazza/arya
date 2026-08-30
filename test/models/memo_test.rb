@@ -20,7 +20,7 @@ class MemoTest < ActiveSupport::TestCase
   end
 
   test "processing_status enum exposes the Phase 3 cloud job pipeline states" do
-    assert_equal %w[pending transcribing categorizing generating_embedding done failed],
+    assert_equal %w[pending transcribing categorizing generating_embedding done failed extracting],
       Memo.processing_statuses.keys
   end
 
@@ -117,6 +117,25 @@ class MemoTest < ActiveSupport::TestCase
 
     memo.save!
     assert_match(/\A[0-9a-f-]{36}\z/, memo.id)
+  end
+
+  test "local memo is invalid if link_urls are present" do
+    memo = memos(:local_voice)
+    memo.link_urls = [ "https://example.com" ]
+
+    assert_not memo.valid?
+    assert_includes memo.errors[:base].join, "must not store link URLs"
+  end
+
+  test "expected_extraction_sources reflects attached content and link_urls" do
+    memo = memos(:cloud_text)
+    assert_equal [], memo.expected_extraction_sources
+
+    memo.audio.attach(io: StringIO.new("a"), filename: "a.webm", content_type: "audio/webm")
+    memo.images.attach(io: StringIO.new("b"), filename: "b.png", content_type: "image/png")
+    memo.link_urls = [ "https://example.com" ]
+
+    assert_equal %w[voice image link], memo.expected_extraction_sources
   end
 
   test "rejects a client-supplied id that collides with an existing memo" do

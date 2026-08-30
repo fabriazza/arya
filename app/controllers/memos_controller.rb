@@ -31,6 +31,15 @@ class MemosController < ApplicationController
 
   def create
     @memo = current_user.memos.build(memo_params)
+    # Phase 6 decision 5: content_type is no longer trusted from the client
+    # for cloud-mode memos - it's inferred here from which content sources
+    # are actually present in the request (exactly one -> that type, more
+    # than one -> mixed). Local-mode memos have no server-visible content
+    # to infer from (by design - the raw content stays on-device), so
+    # their client-submitted content_type (computed client-side by
+    # local_categorizer_controller.js, mirroring this same logic) is kept
+    # as-is, same as before this phase.
+    @memo.content_type = inferred_content_type if @memo.cloud?
 
     respond_to do |format|
       if @memo.save
@@ -103,6 +112,29 @@ class MemosController < ApplicationController
     params.expect(memo: [ :title, :category, :summary, tags: [] ])
   end
 
+  # Cloud-mode content_type inference (Phase 6 decision 5). Reads straight
+  # from the raw request params for file inputs (audio/images/documents
+  # aren't attached to `@memo` yet at this point - `attach_content` runs
+  # after `save`, see `#create`), and from `@memo`'s already-permitted
+  # attributes for link_urls/text_content. Exactly one source present ->
+  # that content_type; more than one -> mixed; none -> nil (existing
+  # `validates :content_type, presence: true` then reports it as a normal
+  # validation error, same as an explicitly blank submission always did).
+  def inferred_content_type
+    sources = []
+    sources << :voice if params.dig(:memo, :audio).present?
+    sources << :image if Array(params.dig(:memo, :images)).any?(&:present?)
+    sources << :document if Array(params.dig(:memo, :documents)).any?(&:present?)
+    sources << :link if @memo.link_urls.present?
+    sources << :text if @memo.text_content.present?
+
+    case sources.size
+    when 0 then nil
+    when 1 then sources.first
+    else :mixed
+    end
+  end
+
   # Cloud mode: attaches the uploaded file(s) via Active Storage.
   # Local mode ("Full Privacy"): intentionally a no-op here — the recorder
   # controller does not upload raw content for local-mode memos; the file
@@ -116,17 +148,30 @@ class MemosController < ApplicationController
     memo.refresh_attachment_urls
   end
 
-  # Cloud mode only (Phase 3, Deliverable 3): kicks off the async pipeline.
-  # Voice memos need transcription first; other content types with text
-  # already present (typed text memos) skip straight to categorization.
-  # Local mode is untouched — its processing happens on-device (Phase 4/5).
+  # Cloud mode only (Phase 3, Deliverable 3; Phase 6 extends this beyond
+  # voice/already-typed-text to image/document/link, and to `mixed` memos
+  # combining more than one of these at once): kicks off the async
+  # pipeline. Each present source gets its own extraction job
+  # (TranscribeJob/AnalyzeImageJob/ExtractDocumentTextJob/FetchLinkJob);
+  # each of those calls `ExtractionFanIn#finish_source!` when done, which
+  # enqueues `CategorizeJob` only once every expected source has finished
+  # (see `Memo#expected_extraction_sources`). A memo with only typed
+  # text_content and nothing async pending skips straight to
+  # `CategorizeJob`, same as before this phase. Local mode is untouched —
+  # its processing happens on-device (Phase 4/5).
   def enqueue_processing(memo)
     return unless memo.cloud?
 
-    if memo.voice?
-      TranscribeJob.perform_later(memo.id)
-    elsif memo.text_content.present?
-      CategorizeJob.perform_later(memo.id)
+    expected = memo.expected_extraction_sources
+
+    if expected.empty?
+      CategorizeJob.perform_later(memo.id) if memo.text_content.present?
+      return
     end
+
+    TranscribeJob.perform_later(memo.id) if expected.include?("voice")
+    AnalyzeImageJob.perform_later(memo.id) if expected.include?("image")
+    ExtractDocumentTextJob.perform_later(memo.id) if expected.include?("document")
+    FetchLinkJob.perform_later(memo.id) if expected.include?("link")
   end
 end

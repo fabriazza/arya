@@ -69,4 +69,25 @@ class CategorizeJobTest < ActiveJob::TestCase
 
     assert_equal "pending", @memo.reload.processing_status
   end
+
+  # Phase 6 decision 7: image descriptions are a separate signal from
+  # text_content - CategorizeJob must still fold them into the model
+  # input (labeled, not merged into text_content itself) so an image-only
+  # memo with zero OCR text still gets categorized.
+  test "categorizes from an image description alone when text_content is blank" do
+    @memo.update_columns(text_content: nil, metadata: { "images" => [ { "description" => "a cat sitting on a windowsill" } ] })
+
+    result_payload = { title: "Cat photo", category: "Personal", tags: [ "cat" ], summary: "A cat." }
+    stub_request(:post, "https://api.openai.com/v1/chat/completions").to_return(
+      status: 200,
+      body: { choices: [ { message: { role: "assistant", content: result_payload.to_json } } ] }.to_json,
+      headers: { "Content-Type" => "application/json" }
+    )
+
+    assert_enqueued_with(job: GenerateEmbeddingJob, args: [ @memo.id ]) do
+      CategorizeJob.perform_now(@memo.id)
+    end
+
+    assert_equal "Cat photo", @memo.reload.title
+  end
 end

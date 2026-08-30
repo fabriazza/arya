@@ -1,0 +1,1 @@
+class ImageAnalysisError < StandardError; end

@@ -44,6 +44,45 @@ compact = local_assigns.fetch(:compact, false)
         <p class="whitespace-pre-wrap mt-2"><%= memo.text_content %></p>
       <% end %>
 
+      <% if memo.cloud? && memo.metadata["images"].present? %>
+        <div class="mt-2 text-sm text-gray-600">
+          <% memo.metadata["images"].each do |entry| %>
+            <p>🖼️ <%= entry["description"] %></p>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if memo.cloud? && memo.images.attached? %>
+        <div class="flex gap-2 flex-wrap mt-2">
+          <% memo.images.each do |image| %>
+            <%= image_tag url_for(image), class: "h-24 w-24 object-cover rounded" %>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if memo.cloud? && memo.documents.attached? %>
+        <ul class="mt-2 text-sm">
+          <% memo.documents.each do |document| %>
+            <li><%= link_to document.filename.to_s, url_for(document), class: "text-blue-700" %></li>
+          <% end %>
+        </ul>
+      <% end %>
+
+      <% if memo.link_urls.present? %>
+        <ul class="mt-2 text-sm">
+          <% link_metadata = memo.metadata["links"] || [] %>
+          <% memo.link_urls.each do |url| %>
+            <% entry = link_metadata.find { |l| l["url"] == url } %>
+            <li>
+              <%= link_to (entry && entry["title"].presence) || url, url, class: "text-blue-700", target: "_blank", rel: "noopener" %>
+              <% if entry && entry["description"].present? %>
+                <span class="text-gray-500"> — <%= entry["description"] %></span>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+
       <% if memo.cloud? && memo.audio.attached? %>
         <audio controls src="<%= url_for(memo.audio) %>" class="mt-4 w-full"></audio>
       <% end %>

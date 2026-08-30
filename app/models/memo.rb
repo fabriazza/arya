@@ -29,7 +29,11 @@ class Memo < ApplicationRecord
     categorizing: 2,
     generating_embedding: 3,
     done: 4,
-    failed: 5
+    failed: 5,
+    # Phase 6: shared by AnalyzeImageJob/ExtractDocumentTextJob/FetchLinkJob
+    # - one generic "in progress" status covers all three extraction
+    # types rather than adding a bespoke value per content type.
+    extracting: 6
   }, default: :pending
 
   # Cloud-mode semantic search (spec section 6): nearest-neighbor lookups
@@ -70,6 +74,24 @@ class Memo < ApplicationRecord
 
   after_commit :refresh_attachment_urls, on: [ :create, :update ], if: :cloud?
 
+  # Phase 6: which async extraction sources this cloud-mode memo actually
+  # has (voice/image/document/link), each processed by its own job
+  # (TranscribeJob/AnalyzeImageJob/ExtractDocumentTextJob/FetchLinkJob).
+  # Used both to decide which jobs `MemosController#enqueue_processing`
+  # needs to kick off, and by `ExtractionFanIn#finish_source!` to know
+  # when *all* of them have finished so `CategorizeJob` fires exactly
+  # once for a `mixed` memo, not once per source. Typed text_content is
+  # deliberately not one of these - it's already present synchronously at
+  # create, nothing async needs to "finish" for it.
+  def expected_extraction_sources
+    sources = []
+    sources << "voice" if audio.attached?
+    sources << "image" if images.attached?
+    sources << "document" if documents.attached?
+    sources << "link" if link_urls.present?
+    sources
+  end
+
   # Populates the display/derived `audio_url` / `image_urls` / `document_urls`
   # columns from the actual Active Storage attachments. Cloud mode only —
   # see Decisions in PLAN.md for why these columns are derived rather than
@@ -98,6 +120,16 @@ class Memo < ApplicationRecord
 
     if audio.attached? || images.attached? || documents.attached?
       errors.add(:base, "local (Full Privacy) memos must not store raw content on the server")
+    end
+
+    # Phase 6: a link's URL (and its fetched title/description) is raw
+    # user-added content just like audio/images/documents - spec section 3
+    # says local mode keeps content on-device, only metadata (title/
+    # category/tags/summary) syncs to the cloud. `bridge--local_link_fetcher`
+    # fetches link metadata natively for local mode; the URL itself is
+    # never meant to reach this column server-side.
+    if link_urls.present?
+      errors.add(:base, "local (Full Privacy) memos must not store link URLs on the server")
     end
   end
 

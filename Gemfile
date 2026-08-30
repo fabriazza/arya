@@ -55,6 +55,11 @@ gem "ruby_llm"
 gem "faraday"
 gem "faraday-multipart"
 
+# Cloud-mode document text extraction (Phase 6, spec section 5.E): pure-Ruby,
+# no system dependencies (PDF via pdf-reader, DOCX via docx).
+gem "pdf-reader"
+gem "docx"
+
 # Loads environment variables from .env in development/test
 gem "dotenv-rails", groups: %i[development test]
 

@@ -66,6 +66,71 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Phase 6: content_type is inferred server-side for cloud-mode memos
+  # from which sources are actually present (decision 5), and the right
+  # extraction job(s) get enqueued per source - see
+  # MemosController#inferred_content_type/#enqueue_processing.
+
+  test "cloud memo with only an attached image is inferred as image and enqueues AnalyzeImageJob" do
+    sign_in @user
+    image = fixture_file_upload("image_sample.png", "image/png")
+
+    assert_difference("Memo.count") do
+      assert_enqueued_with(job: AnalyzeImageJob) do
+        post memos_url, params: { memo: { images: [ image ], privacy_mode: "cloud" } }
+      end
+    end
+
+    memo = Memo.order(:created_at).last
+    assert_equal "image", memo.content_type
+  end
+
+  test "cloud memo with only link_urls is inferred as link and enqueues FetchLinkJob" do
+    sign_in @user
+
+    assert_difference("Memo.count") do
+      assert_enqueued_with(job: FetchLinkJob) do
+        post memos_url, params: { memo: { privacy_mode: "cloud", link_urls: [ "https://example.com" ] } }
+      end
+    end
+
+    memo = Memo.order(:created_at).last
+    assert_equal "link", memo.content_type
+  end
+
+  test "cloud memo with both typed text and an attached image is inferred as mixed" do
+    sign_in @user
+    image = fixture_file_upload("image_sample.png", "image/png")
+
+    assert_difference("Memo.count") do
+      assert_enqueued_with(job: AnalyzeImageJob) do
+        post memos_url, params: {
+          memo: { privacy_mode: "cloud", text_content: "typed note", images: [ image ] }
+        }
+      end
+    end
+
+    memo = Memo.order(:created_at).last
+    assert_equal "mixed", memo.content_type
+    # CategorizeJob doesn't fire directly here - AnalyzeImageJob's
+    # ExtractionFanIn#finish_source! is what triggers it, once the image
+    # source finishes (not exercised via HTTP here, see AnalyzeImageJobTest).
+    assert_no_enqueued_jobs(only: CategorizeJob)
+  end
+
+  test "local mode content_type is trusted from the client as-is (no server-visible content to infer from)" do
+    sign_in @user
+
+    assert_difference("Memo.count") do
+      post memos_url, params: {
+        memo: { privacy_mode: "local", content_type: "voice", title: "x", category: "Idea", summary: "s", tags: [] }
+      }
+    end
+
+    memo = Memo.order(:created_at).last
+    assert_equal "voice", memo.content_type
+  end
+
   test "creates a local (Full Privacy) memo with metadata only, no server-side content" do
     sign_in @user
 
