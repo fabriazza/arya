@@ -113,4 +113,75 @@ class LocalMemoStorageTest {
 
         assertFalse(LocalMemoStorage.pendingChanges(context).any { it.id == id })
     }
+
+    // MARK: - Phase 7: local content manifest
+
+    @Test
+    fun writeTextPersistsAndIsReadableVerbatim() = runBlocking {
+        val id = UUID.randomUUID().toString()
+
+        LocalMemoStorage.writeText(context, id, "typed memo text")
+
+        assertEquals("typed memo text", LocalMemoStorage.localText(context, id))
+        assertEquals("typed memo text", LocalMemoStorage.contentManifest(context, id).text)
+    }
+
+    @Test
+    fun registerAttachmentAccumulatesCollisionSafePaths() = runBlocking {
+        val id = UUID.randomUUID().toString()
+        val first = LocalMemoStorage.attachmentFile(context, id, "image", "jpg").apply { writeBytes(byteArrayOf(1)) }
+        val second = LocalMemoStorage.attachmentFile(context, id, "image", "jpg").apply { writeBytes(byteArrayOf(2)) }
+        assertTrue(first.absolutePath != second.absolutePath)
+
+        LocalMemoStorage.registerAttachment(context, id, first, "image")
+        LocalMemoStorage.registerAttachment(context, id, second, "image")
+
+        val manifest = LocalMemoStorage.contentManifest(context, id)
+        assertEquals(listOf(first.absolutePath, second.absolutePath), manifest.imagePaths)
+    }
+
+    @Test
+    fun registerLinksDedupesByUrlAndIsReadableForPreview() = runBlocking {
+        val id = UUID.randomUUID().toString()
+
+        LocalMemoStorage.registerLinks(context, id, listOf(Triple("https://example.com", "Example", "A site")))
+        LocalMemoStorage.registerLinks(context, id, listOf(Triple("https://example.com", "Example", "A site")))
+        LocalMemoStorage.registerLinks(context, id, listOf(Triple("https://other.example", "Other", "")))
+
+        val links = LocalMemoStorage.localLinks(context, id)
+        assertEquals(listOf("https://example.com", "https://other.example"), links)
+        assertEquals(links, LocalMemoStorage.contentManifest(context, id).linkUrls)
+    }
+
+    @Test
+    fun replaceContentOverwritesManifestForCloudToLocalPromotion() = runBlocking {
+        val id = UUID.randomUUID().toString()
+        LocalMemoStorage.registerLinks(context, id, listOf(Triple("https://stale.example", "", "")))
+
+        LocalMemoStorage.replaceContent(
+            context, id, text = "cloud text", linkUrls = listOf("https://fresh.example"),
+            audioPath = "/tmp/audio.m4a", imagePaths = listOf("/tmp/image.jpg"), documentPaths = emptyList(),
+            metadataImages = listOf(mapOf("description" to "a cat")), metadataLinks = emptyList()
+        )
+
+        val manifest = LocalMemoStorage.contentManifest(context, id)
+        assertEquals("cloud text", manifest.text)
+        assertEquals(listOf("https://fresh.example"), manifest.linkUrls)
+        assertEquals("/tmp/audio.m4a", manifest.audioPath)
+        assertEquals(listOf("/tmp/image.jpg"), manifest.imagePaths)
+        assertEquals(listOf("a cat"), manifest.imageDescriptions)
+    }
+
+    @Test
+    fun clearManifestRemovesFilesAndRow() = runBlocking {
+        val id = UUID.randomUUID().toString()
+        val file = LocalMemoStorage.attachmentFile(context, id, "image", "jpg").apply { writeBytes(byteArrayOf(1)) }
+        LocalMemoStorage.registerAttachment(context, id, file, "image")
+        assertTrue(file.exists())
+
+        LocalMemoStorage.clearManifest(context, id)
+
+        assertFalse(file.exists())
+        assertTrue(LocalMemoStorage.contentManifest(context, id).imagePaths.isEmpty())
+    }
 }

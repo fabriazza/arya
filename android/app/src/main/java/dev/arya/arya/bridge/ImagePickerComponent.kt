@@ -75,10 +75,11 @@ class ImagePickerComponent(
         }
 
         scope.launch {
-            val destination = LocalMemoStorage.imageFile(context, memoId)
+            val destination = LocalMemoStorage.attachmentFile(context, memoId, "image", "jpg")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 destination.outputStream().use { output -> input.copyTo(output) }
             }
+            LocalMemoStorage.registerAttachment(context, memoId, destination, "image")
 
             val text = try {
                 OcrWrapper.recognizeText(destination.absolutePath)

@@ -11,6 +11,7 @@ import dev.arya.arya.bridge.LocalCategorizerComponent
 import dev.arya.arya.bridge.LocalLinkFetcherComponent
 import dev.arya.arya.bridge.RecorderComponent
 import dev.arya.arya.bridge.SyncComponent
+import dev.arya.arya.bridge.PrivacyTransitionComponent
 
 // Registers the Phase 4 bridge components at app startup - see PLAN.md
 // Phase 4. Kotlin equivalent of iOS's
@@ -37,7 +38,8 @@ class AryaApplication : Application() {
             BridgeComponentFactory("image_picker", ::ImagePickerComponent),
             BridgeComponentFactory("document_picker", ::DocumentPickerComponent),
             BridgeComponentFactory("local_link_fetcher", ::LocalLinkFetcherComponent),
-            BridgeComponentFactory("sync", ::SyncComponent)
+            BridgeComponentFactory("sync", ::SyncComponent),
+            BridgeComponentFactory("privacy_transition", ::PrivacyTransitionComponent)
         )
     }
 }

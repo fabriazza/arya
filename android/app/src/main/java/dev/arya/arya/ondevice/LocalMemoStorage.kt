@@ -36,6 +36,161 @@ object LocalMemoStorage {
     fun documentFile(context: Context, memoId: String, extension: String = "pdf"): File =
         File(memoDirectory(context, memoId), "document.$extension")
 
+    // Collision-safe paths for Phase 7 multi-attachment manifests - mirrors
+    // iOS's `LocalMemoStorage.attachmentURL`.
+    fun attachmentFile(context: Context, memoId: String, kind: String, extension: String): File =
+        File(memoDirectory(context, memoId), "$kind-${java.util.UUID.randomUUID()}.$extension")
+
+    fun textFile(context: Context, memoId: String) = File(memoDirectory(context, memoId), "text.txt")
+    suspend fun localText(context: Context, memoId: String): String = textFile(context, memoId).takeIf { it.exists() }?.readText() ?: ""
+
+    // Phase 7: persists the literal typed-text field (content_type "text")
+    // into the local content manifest - see PHASE7_ARCHITECTURE.md §5. Every
+    // other capture source has a raw file a cloud job can re-derive text
+    // from later; typed text has none, so it must be stored verbatim here
+    // to survive a future Local -> Cloud transfer.
+    suspend fun writeText(context: Context, memoId: String, text: String) {
+        val file = textFile(context, memoId)
+        file.writeText(text)
+        updateManifest(context, memoId) { it.copy(textFilePath = file.absolutePath) }
+    }
+
+    suspend fun registerAudio(context: Context, memoId: String, file: File) {
+        updateManifest(context, memoId) { it.copy(audioFilePath = file.absolutePath) }
+    }
+
+    suspend fun registerAttachment(context: Context, memoId: String, file: File, kind: String) {
+        updateManifest(context, memoId) { record ->
+            val existing = record.let { if (kind == "image") it.imageFilePaths else it.documentFilePaths }
+            val paths = (try { Json.decodeFromString<List<String>>(existing) } catch (e: Exception) { emptyList() }) + file.absolutePath
+            val json = Json.encodeToString(paths)
+            if (kind == "image") record.copy(imageFilePaths = json) else record.copy(documentFilePaths = json)
+        }
+    }
+
+    // Phase 7: raw link URLs (+ fetched title/description, mirrored into
+    // local `metadata["links"]`) have no separate file and no cloud job
+    // that can regenerate them later, so - like typed text - they must be
+    // persisted verbatim as soon as `bridge--local_link_fetcher` fetches
+    // them (see PHASE7_ARCHITECTURE.md §5).
+    suspend fun registerLinks(context: Context, memoId: String, entries: List<Triple<String, String, String>>) {
+        if (entries.isEmpty()) return
+
+        updateManifest(context, memoId) { record ->
+            val urls = (try { Json.decodeFromString<List<String>>(record.linkUrls) } catch (e: Exception) { emptyList() }).toMutableList()
+            val metadata = try { org.json.JSONObject(record.metadata) } catch (e: Exception) { org.json.JSONObject() }
+            val links = metadata.optJSONArray("links") ?: org.json.JSONArray()
+            val existingLinkUrls = (0 until links.length()).mapNotNull { links.optJSONObject(it)?.optString("url") }
+
+            entries.forEach { (url, title, description) ->
+                if (!urls.contains(url)) urls.add(url)
+                if (!existingLinkUrls.contains(url)) {
+                    links.put(org.json.JSONObject().put("url", url).put("title", title).put("description", description))
+                }
+            }
+            metadata.put("links", links)
+            record.copy(linkUrls = Json.encodeToString(urls), metadata = metadata.toString())
+        }
+    }
+
+    suspend fun localLinks(context: Context, memoId: String): List<String> {
+        val record = database(context).localMemoDao().find(memoId) ?: return emptyList()
+        return try { Json.decodeFromString<List<String>>(record.linkUrls) } catch (e: Exception) { emptyList() }
+    }
+
+    /** Everything a Local -> Cloud transfer needs to upload, read once as a
+     * snapshot immediately before building the multipart request - see
+     * `PrivacyTransitionComponent`. */
+    data class ContentManifest(
+        val text: String?,
+        val linkUrls: List<String>,
+        val audioPath: String?,
+        val imagePaths: List<String>,
+        val documentPaths: List<String>,
+        val imageDescriptions: List<String>
+    )
+
+    suspend fun contentManifest(context: Context, memoId: String): ContentManifest {
+        val record = database(context).localMemoDao().find(memoId)
+        val imagePaths = record?.let { try { Json.decodeFromString<List<String>>(it.imageFilePaths) } catch (e: Exception) { emptyList() } } ?: emptyList()
+        val documentPaths = record?.let { try { Json.decodeFromString<List<String>>(it.documentFilePaths) } catch (e: Exception) { emptyList() } } ?: emptyList()
+        val linkUrls = record?.let { try { Json.decodeFromString<List<String>>(it.linkUrls) } catch (e: Exception) { emptyList() } } ?: emptyList()
+        val metadata = record?.let { try { org.json.JSONObject(it.metadata) } catch (e: Exception) { org.json.JSONObject() } } ?: org.json.JSONObject()
+        val images = metadata.optJSONArray("images") ?: org.json.JSONArray()
+        val descriptions = (0 until images.length()).mapNotNull { images.optJSONObject(it)?.optString("description") }.filter { it.isNotEmpty() }
+        val text = record?.textFilePath?.let { path -> File(path).takeIf { it.exists() }?.readText() }
+
+        return ContentManifest(
+            text = text, linkUrls = linkUrls, audioPath = record?.audioFilePath,
+            imagePaths = imagePaths, documentPaths = documentPaths, imageDescriptions = descriptions
+        )
+    }
+
+    /** Overwrites (not appends) a memo's manifest with cloud-authoritative
+     * content just downloaded/staged by `PrivacyTransitionComponent`'s
+     * Cloud -> Local flow - cloud is the source of truth at that point, so
+     * unlike `registerAttachment`/`registerLinks` (which accumulate
+     * on-device captures), this replaces every content field outright.
+     * `imagePaths`/`documentPaths`/`audioPath` must already point at their
+     * final (already-moved-into-place) sandbox locations. */
+    suspend fun replaceContent(
+        context: Context, memoId: String, text: String?, linkUrls: List<String>, audioPath: String?,
+        imagePaths: List<String>, documentPaths: List<String>,
+        metadataImages: List<Map<String, String>>, metadataLinks: List<Map<String, String>>
+    ) {
+        var textPath: String? = null
+        if (!text.isNullOrEmpty()) {
+            val file = textFile(context, memoId)
+            file.writeText(text)
+            textPath = file.absolutePath
+        }
+
+        updateManifest(context, memoId) { record ->
+            val metadata = org.json.JSONObject()
+            if (metadataImages.isNotEmpty()) {
+                val array = org.json.JSONArray()
+                metadataImages.forEach { entry -> array.put(org.json.JSONObject(entry)) }
+                metadata.put("images", array)
+            }
+            if (metadataLinks.isNotEmpty()) {
+                val array = org.json.JSONArray()
+                metadataLinks.forEach { entry -> array.put(org.json.JSONObject(entry)) }
+                metadata.put("links", array)
+            }
+            record.copy(
+                textFilePath = textPath, audioFilePath = audioPath,
+                imageFilePaths = Json.encodeToString(imagePaths), documentFilePaths = Json.encodeToString(documentPaths),
+                linkUrls = Json.encodeToString(linkUrls), metadata = metadata.toString()
+            )
+        }
+    }
+
+    suspend fun localFile(context: Context, memoId: String, kind: String, index: Int): File? {
+        val record = database(context).localMemoDao().find(memoId) ?: return null
+        val path = when (kind) {
+            "audio" -> record.audioFilePath
+            "image" -> Json.decodeFromString<List<String>>(record.imageFilePaths).getOrNull(index)
+            "document" -> Json.decodeFromString<List<String>>(record.documentFilePaths).getOrNull(index)
+            else -> null
+        }
+        return path?.let(::File)?.takeIf { it.exists() }
+    }
+
+    /** Deletes a memo's entire sandbox directory (audio/image/document
+     * files, typed-text file) and its SQLite manifest row. Called only
+     * after a native transfer finalization confirmation - see
+     * `PrivacyTransitionComponent`. Never called speculatively/on failure. */
+    suspend fun clearManifest(context: Context, memoId: String) {
+        memoDirectory(context, memoId).deleteRecursively()
+        database(context).localMemoDao().delete(memoId)
+    }
+
+    private suspend fun updateManifest(context: Context, memoId: String, change: (LocalMemoRecord) -> LocalMemoRecord) {
+        val dao = database(context).localMemoDao()
+        val existing = dao.find(memoId) ?: LocalMemoRecord.empty(memoId)
+        dao.upsert(change(existing))
+    }
+
     // MARK: - Phase 5: on-device SQLite index + sync
 
     @Volatile private var db: LocalMemoDatabase? = null

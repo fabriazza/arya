@@ -64,10 +64,11 @@ class DocumentPickerComponent(
         }
 
         scope.launch {
-            val destination = LocalMemoStorage.documentFile(context, memoId)
+            val destination = LocalMemoStorage.attachmentFile(context, memoId, "document", "pdf")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 destination.outputStream().use { output -> input.copyTo(output) }
             }
+            LocalMemoStorage.registerAttachment(context, memoId, destination, "document")
 
             val text = try {
                 PdfWrapper.extractText(context, destination.absolutePath)

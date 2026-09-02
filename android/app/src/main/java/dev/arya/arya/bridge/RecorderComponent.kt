@@ -39,6 +39,7 @@ class RecorderComponent(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val recorder = AudioRecorder()
     private var currentMemoId: String? = null
+    private var currentAudioFile: java.io.File? = null
 
     private val fragment: Fragment
         get() = delegate.destination.fragment
@@ -53,7 +54,8 @@ class RecorderComponent(
     private fun handleStart(message: Message) {
         val data = message.data<StartMessageData>() ?: return
         currentMemoId = data.memoId
-        val audioFile = LocalMemoStorage.audioFile(fragment.requireContext(), data.memoId)
+        val audioFile = LocalMemoStorage.attachmentFile(fragment.requireContext(), data.memoId, "audio", "wav")
+        currentAudioFile = audioFile
 
         scope.launch {
             recorder.startRecording(audioFile) { }
@@ -62,11 +64,12 @@ class RecorderComponent(
 
     private fun handleStop() {
         val memoId = currentMemoId ?: return
+        val audioFile = currentAudioFile ?: return
         val context = fragment.requireContext()
 
         scope.launch {
             recorder.stopRecording()
-            val audioFile = LocalMemoStorage.audioFile(context, memoId)
+            LocalMemoStorage.registerAudio(context, memoId, audioFile)
             val transcript = try {
                 WhisperWrapper(context).transcribe(audioFile.absolutePath)
             } catch (e: Exception) {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phase 7: exposes the sandboxed AryaMemos directory (audio/image/document
+  files written by the capture bridges - see LocalMemoStorage.kt) to
+  platform-native viewers (gallery, PDF viewer, media player) via a
+  FileProvider content:// URI, without ever handing WebKit a raw file://
+  path - see PrivacyTransitionComponent.kt's `preview` handler.
+-->
+<paths>
+    <files-path name="arya_memos" path="AryaMemos/" />
+</paths>

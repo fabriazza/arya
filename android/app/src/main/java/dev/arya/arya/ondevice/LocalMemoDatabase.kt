@@ -87,6 +87,11 @@ interface LocalMemoDao {
 
     @Query("SELECT * FROM local_memos WHERE syncState = 'pending'")
     suspend fun pending(): List<LocalMemoRecord>
+
+    // Phase 7: removes a memo's manifest row after a confirmed transfer
+    // finalization - see `LocalMemoStorage.clearManifest`.
+    @Query("DELETE FROM local_memos WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Database(entities = [ LocalMemoRecord::class ], version = 1, exportSchema = false)

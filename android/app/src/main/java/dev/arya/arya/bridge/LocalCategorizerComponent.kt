@@ -6,6 +6,7 @@ import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
 import dev.arya.arya.ondevice.Categorization
 import dev.arya.arya.ondevice.LlmWrapper
+import dev.arya.arya.ondevice.LocalMemoStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +15,12 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 private data class CategorizeMessageData(val text: String, val imageDescription: String? = null)
+
+@Serializable
+private data class RegisterTextMessageData(val memoId: String, val text: String)
+
+@Serializable
+private class RegisterTextAckReply
 
 /**
  * Native counterpart of
@@ -37,7 +44,13 @@ class LocalCategorizerComponent(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onReceive(message: Message) {
-        if (message.event != "categorize") return
+        when (message.event) {
+            "categorize" -> handleCategorize(message)
+            "registerText" -> handleRegisterText(message)
+        }
+    }
+
+    private fun handleCategorize(message: Message) {
         val data = message.data<CategorizeMessageData>() ?: return
         val imageDescription = data.imageDescription ?: ""
         if (data.text.isEmpty() && imageDescription.isEmpty()) return
@@ -50,6 +63,21 @@ class LocalCategorizerComponent(
                 Categorization(title = "", category = "Other", tags = emptyList(), summary = "")
             }
             replyTo("categorize", categorization)
+        }
+    }
+
+    // Phase 7: persists the literal typed-text field (content_type "text")
+    // into the local content manifest - see PHASE7_ARCHITECTURE.md §5 and
+    // `LocalMemoStorage.writeText`. Every other capture source has a raw
+    // file a cloud job can re-derive text from later; typed text has none,
+    // so it must be stored verbatim here to survive a future Local ->
+    // Cloud transfer.
+    private fun handleRegisterText(message: Message) {
+        val data = message.data<RegisterTextMessageData>() ?: return
+        val context = delegate.destination.fragment.requireContext()
+        scope.launch {
+            LocalMemoStorage.writeText(context, data.memoId, data.text)
+            replyTo("registerText", RegisterTextAckReply())
         }
     }
 }

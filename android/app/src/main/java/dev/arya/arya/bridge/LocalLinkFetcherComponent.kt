@@ -5,6 +5,7 @@ import dev.hotwire.core.bridge.BridgeDelegate
 import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
 import dev.arya.arya.ondevice.LinkMetadataExtractor
+import dev.arya.arya.ondevice.LocalMemoStorage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,6 +21,13 @@ import java.net.URL
 private data class FetchMessageData(val url: String)
 @Serializable
 private data class LinkMetadataMessageData(val title: String, val description: String)
+
+@Serializable
+private data class LinkEntry(val url: String, val title: String? = null, val description: String? = null)
+@Serializable
+private data class RegisterLinksMessageData(val memoId: String, val links: List<LinkEntry>)
+@Serializable
+private class RegisterLinksAckReply
 
 /**
  * Native counterpart of
@@ -45,7 +53,13 @@ class LocalLinkFetcherComponent(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onReceive(message: Message) {
-        if (message.event != "fetch") return
+        when (message.event) {
+            "fetch" -> handleFetch(message)
+            "registerLinks" -> handleRegisterLinks(message)
+        }
+    }
+
+    private fun handleFetch(message: Message) {
         val data = message.data<FetchMessageData>() ?: return
 
         scope.launch {
@@ -59,6 +73,21 @@ class LocalLinkFetcherComponent(
             val title = LinkMetadataExtractor.extractTitle(html)
             val description = LinkMetadataExtractor.extractDescription(html)
             replyTo("fetch", LinkMetadataMessageData(title, description))
+        }
+    }
+
+    // Phase 7: persists the raw URL(s) - plus their fetched title/
+    // description, mirrored into local metadata - into the manifest. Like
+    // typed text, a link has no separate raw file and nothing a cloud job
+    // can re-derive it from later (see PHASE7_ARCHITECTURE.md §5).
+    private fun handleRegisterLinks(message: Message) {
+        val data = message.data<RegisterLinksMessageData>() ?: return
+        val context = delegate.destination.fragment.requireContext()
+        val entries = data.links.map { Triple(it.url, it.title ?: "", it.description ?: "") }
+
+        scope.launch {
+            LocalMemoStorage.registerLinks(context, data.memoId, entries)
+            replyTo("registerLinks", RegisterLinksAckReply())
         }
     }
 
