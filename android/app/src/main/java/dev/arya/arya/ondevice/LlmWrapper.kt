@@ -68,11 +68,20 @@ class LlmWrapper(private val context: Context) {
             // call (a second setSystemPrompt call would fail that check).
             engine.setSystemPrompt(
                 "You are a note-organizing assistant. Always reply with a single JSON object: " +
-                    "{\"title\": ..., \"category\": ..., \"tags\": [...], \"summary\": ...}. No other text."
+                    "{\"title\": ..., \"category\": ..., \"tags\": [...], \"summary\": ...}. " +
+                    "Every field is required and must be non-empty. No other text."
             )
         }
         return engine
     }
+
+    // A parsed-but-incomplete (blank-field) or unparseable response is a
+    // real, observed failure mode of prompting a small on-device model for
+    // free-form JSON (no grammar constraints on this platform - see the
+    // class doc comment). Each retry is an independent sample (a fresh
+    // `sendUserPrompt` call), so a field that came back empty on one
+    // attempt often doesn't on the next; 3 attempts keeps worst-case
+    // latency bounded while making a fully-blank result rare in practice.
 
     suspend fun categorize(text: String, imageDescription: String = ""): Categorization {
         val engine = engine()
@@ -86,12 +95,20 @@ class LlmWrapper(private val context: Context) {
 
             Categories: Work, Personal, Idea, Recipe, Travel, Note, Reminder, Other.
 
-            Respond with ONLY a JSON object, nothing else, in this exact shape:
+            Respond with ONLY a JSON object, nothing else, in this exact shape. Every
+            field is required and must be non-empty:
             {"title": "...", "category": "...", "tags": ["..."], "summary": "..."}
         """.trimIndent()
 
-        val response = engine.sendUserPrompt(prompt).reduce { accumulator, token -> accumulator + token }
-        return parseCategorization(response)
+        var best: Categorization? = null
+        repeat(MAX_CATEGORIZE_ATTEMPTS) {
+            val response = engine.sendUserPrompt(prompt).reduce { accumulator, token -> accumulator + token }
+            val result = parseCategorization(response)
+            if (CategorizationReliability.isComplete(result)) return result
+            best = CategorizationReliability.merge(best, result)
+        }
+
+        return CategorizationReliability.fallbackCategorization(best, text, imageDescription)
     }
 
     private fun parseCategorization(response: String): Categorization {
@@ -123,5 +140,7 @@ class LlmWrapper(private val context: Context) {
     companion object {
         private const val MODEL_URL =
             "https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf"
+
+        private const val MAX_CATEGORIZE_ATTEMPTS = 3
     }
 }
