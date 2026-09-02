@@ -40,7 +40,8 @@ currently-active implementation plan):
       signal locally, and content_type auto-inference (no more manual
       dropdown - the form always shows every capture section, `mixed` is
       derived from which ones actually have content). See `PLAN.md`.
-- [ ] Phase 7 — Mode transition (`convert_to_cloud` / `convert_to_local`)
+- [x] **Phase 7** — Privacy-mode transition: bidirectional Local ↔ Cloud memo conversion, individually and in bulk. Short-lived, single-use, server-recorded `TransferCapability` tokens (`POST /memos/:id/prepare_transition(s)`) authorize a dedicated, cookie-free native transfer: `bridge--privacy-transition`'s native counterpart performs a real capability-authenticated multipart upload for Local → Cloud (`POST /privacy_transitions/to_cloud`) and a manifest-download/atomic-promote/finalize flow for Cloud → Local (`POST /privacy_transitions/to_local_manifest` then `/finalize_to_local`), each gated by a second native confirmation dialog shown only after the transfer itself succeeds. Local-mode capture bridges (recorder/image/document/link) now persist a complete on-device content manifest (collision-safe attachment paths, typed text, raw link URLs) so a memo captured entirely offline can still be uploaded later; local memo detail pages get read-only native text/link retrieval plus native audio/image/document preview, available only inside Hotwire Native. See `plans/phase7.md`.
+- [ ] **Phase 7b** — Dedicated real-device validation on connected/provisioned iOS and Android devices after Phase 7 automated verification; devices must reach the Rails server via the development Mac's LAN address or HTTPS tunnel.
 - [ ] Phase 8 — Semantic search (pgvector / sqlite-vec)
 
 ## Requirements
@@ -170,7 +171,11 @@ and decisions.
   (`UIDocumentPickerViewController` + PDFKit text extraction),
   `LocalLinkFetcherComponent` (Phase 6: `URLSession` + regex-based
   `<title>`/meta-description extraction, no browser CORS restriction),
-  `SyncComponent` (Phase 5: on-device SQLite index + sync, see below).
+  `SyncComponent` (Phase 5: on-device SQLite index + sync, see below),
+  `PrivacyTransitionComponent` (Phase 7: capability-authenticated Local ↔
+  Cloud multipart transfer client, plus read-only local text/link/preview
+  access - see "Local content manifest + privacy transitions (Phase 7)"
+  below).
   Each wraps an on-device model/library in `ios/Arya/Sources/OnDevice/` -
   see file comments for the exact wire protocol each speaks with its
   web-side Stimulus counterpart in `app/javascript/controllers/bridge/`.
@@ -181,16 +186,66 @@ and decisions.
   through the WebView's already-authenticated session - no separate native
   networking/auth. See `PLAN.md`'s Phase 5 section for the full protocol
   and the offline-create fallback design.
+- **Local content manifest + privacy transitions (Phase 7)**:
+  `LocalMemoStorage` now tracks a *complete* per-memo content manifest -
+  collision-safe attachment paths (`attachmentURL`/`registerAttachment`,
+  one file per capture rather than Phase 4's single overwritable path),
+  the literal typed-text field (`writeText`, the only capture source with
+  no raw file and no cloud job that can regenerate it later), and raw link
+  URLs plus their fetched title/description (`registerLinks`) - populated
+  by the recorder/image/document/link capture bridges and by two new
+  fire-and-forget bridge messages (`registerText`, `registerLinks`) sent
+  from `local_categorizer_controller.js`/`local_link_fetcher_controller.js`.
+  `bridge--privacy-transition`'s native counterpart
+  (`PrivacyTransitionComponent.swift`) reads that manifest to perform a
+  real multipart/form-data upload straight to
+  `POST /privacy_transitions/to_cloud` for Local → Cloud, and downloads a
+  Cloud → Local manifest (`POST /privacy_transitions/to_local_manifest`)
+  into a staging directory - promoting into the real sandbox only once
+  every file has downloaded successfully - before finalizing cloud-side
+  deletion (`POST /privacy_transitions/finalize_to_local`). Both
+  directions gate their destructive step (deleting the local copy;
+  purging cloud content) behind a second native confirmation dialog shown
+  only after the transfer itself already succeeded. The same component
+  also serves read-only `readText`/`readLinks`/`preview` requests for
+  local-mode memo detail pages (audio/image/document preview via
+  `AVPlayerViewController`/`PDFView`/`UIImageView`) - see
+  `PHASE7_ARCHITECTURE.md` and `plans/phase7.md` for the full protocol and
+  decisions.
 - **Models**: WhisperKit's multilingual `base` model and
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M) are both downloaded
   on-demand on first use (not bundled in the repo/git) - expect the first
   `RecorderComponent`/`LocalCategorizerComponent` use in a fresh
   Simulator/device to take a while to fetch ~150-230MB each.
+- **On-device categorization reliability**: `LlmWrapper.swift`'s
+  `respond(to:as:)` uses LLM.swift's grammar-constrained decoding
+  (`@Generatable`), which guarantees syntactically valid JSON matching the
+  schema - but the schema itself has no `minLength`, so the grammar still
+  legally permits an empty string for any field, and a 360M model
+  occasionally takes that path (observed directly: ~40% of runs at the
+  library's default `temp: 0.8`, tuned for open-ended chat rather than a
+  deterministic extraction task). Fixed with three changes, none of which
+  touch the vendored library: a lower sampling temperature (`temp: 0.2`,
+  an already-exposed `LLM.init` parameter) for this call specifically; up
+  to 3 independent retries (clearing `bot.history` between attempts so
+  retries - and unrelated memos sharing the same singleton `bot` - don't
+  bleed context into each other) merging in whichever fields *did* come
+  back non-empty across attempts; and, only if every attempt still leaves
+  a field blank, a plain non-empty fallback synthesized from the input
+  text/image description (see `LlmWrapper.fallbackCategorization`) so the
+  UI never shows a literally-blank title/category/summary. Verified with
+  10 back-to-back real end-to-end runs post-fix (0 failures) vs. 3/5
+  pre-fix. `LlmWrapperReliabilityTests.swift` covers the retry/merge/
+  fallback policy itself with fast, deterministic unit tests (no
+  model/download involved), separate from `LlmWrapperTests.swift`'s
+  slower real-model end-to-end checks.
 - **Tests**: `ios/AryaTests/` has one XCTest per on-device wrapper
   (Whisper/Llm/Ocr/Pdf), exercised against real fixture files in
   `test_fixtures/on_device/` (not fake audio/images - real TTS speech, a
   real rendered PDF, a real rasterized OCR image), plus
-  `LocalMemoStorageTests` (Phase 5) for the SQLite index/sync layer.
+  `LocalMemoStorageTests` (Phase 5) for the SQLite index/sync layer and
+  `LlmWrapperReliabilityTests` (see above) for the categorization retry/
+  fallback policy.
   ```bash
   cd ios
   xcodebuild test -project Arya.xcodeproj -scheme Arya \
@@ -272,7 +327,11 @@ and decisions.
   (`OpenDocument` + pdfbox-android text extraction),
   `LocalLinkFetcherComponent` (Phase 6: `HttpURLConnection` + regex-based
   `<title>`/meta-description extraction), `SyncComponent` (Phase 5:
-  on-device SQLite index + sync, see below). Each wraps an on-device
+  on-device SQLite index + sync, see below), `PrivacyTransitionComponent`
+  (Phase 7: capability-authenticated Local ↔ Cloud multipart transfer
+  client, plus read-only local text/link/preview access - see iOS's
+  "Local content manifest + privacy transitions" note above, same design).
+  Each wraps an on-device
   model/library in `app/src/main/java/dev/arya/arya/ondevice/` - see file
   comments for the exact wire protocol each speaks with its web-side
   Stimulus counterpart in `app/javascript/controllers/bridge/`.
@@ -288,6 +347,22 @@ and decisions.
   (needs the kotlinx.serialization Gradle plugin + `@Serializable` on
   every message data class, both added). See `PLAN.md`'s Phase 5 section
   for details.
+- **Local content manifest + privacy transitions (Phase 7)**:
+  `LocalMemoStorage.kt` gained the same manifest-completeness additions as
+  iOS - `attachmentFile`/`registerAttachment` (collision-safe per-
+  attachment paths, replacing Phase 4's single overwritable
+  `audio.wav`/`image.jpg`/`document.pdf`), `writeText` (the literal typed-
+  text field), and `registerLinks` (raw link URLs + fetched title/
+  description) - wired into the Recorder/Image/Document/LinkFetcher bridge
+  components. `PrivacyTransitionComponent.kt` performs the real capability-
+  authenticated multipart upload (`HttpURLConnection`, hand-built
+  multipart body) for Local → Cloud, and a manifest-download/stage/
+  atomic-promote/finalize flow for Cloud → Local, gating both directions'
+  destructive step behind a second `AlertDialog` confirmation shown only
+  after the transfer already succeeded. `preview` hands local files to
+  platform-native viewers via a `FileProvider` content:// URI (see
+  `res/xml/file_paths.xml` and the manifest `<provider>` entry) rather
+  than a bare `file://` path.
 - **Models**: whisper.cpp's multilingual `base` ggml model and
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M) are both downloaded
   on-demand on first use by `ModelDownloader.kt` (not bundled in the repo/
@@ -295,12 +370,34 @@ and decisions.
   llama.cpp's Android JNI bindings auto-download - Arya's own code has
   to) - expect the first `RecorderComponent`/`LocalCategorizerComponent`
   use on a fresh emulator/device to take a while to fetch ~150-230MB each.
+- **On-device categorization reliability**: unlike iOS's LLM.swift, the
+  vendored llama.cpp Android JNI binding (`android/aichat/`) has no
+  structured-output/grammar support exposed to Kotlin, so `LlmWrapper.kt`
+  already prompts for free-form JSON and parses it (see the class doc
+  comment) - and its native sampler is already configured at a fairly low
+  `DEFAULT_SAMPLER_TEMP = 0.3f` (`ai_chat.cpp`), so no native/vendored
+  code changed here. What did need fixing: a parsed-but-incomplete
+  response (a required field present but blank) is a real failure mode of
+  prompting a 360M model for JSON at all, matching what was observed on
+  iOS. `LlmWrapper.categorize` now retries up to 3 independent samples on
+  an incomplete result and merges in whichever fields *did* come back
+  non-empty across attempts before falling back to synthesizing plain
+  non-empty defaults from the input text/image description (see the new
+  `CategorizationReliability` object, extracted specifically so this
+  policy is testable with plain JUnit - no emulator needed - independent
+  of the real model). System prompt and user prompt both now also state
+  explicitly that every field is required and must be non-empty.
 - **Tests**: `app/src/androidTest/java/dev/arya/arya/ondevice/` has
   one instrumented test per on-device wrapper (Whisper/Llm/Ocr/Pdf), plus
   Phase 6's image-classification and `LinkMetadataExtractor` cases,
   exercised against the same real fixture files as iOS
   (`test_fixtures/on_device/`, copied into `app/src/androidTest/assets/`),
-  plus `LocalMemoStorageTest` (Phase 5) for the SQLite index/sync layer.
+  plus `LocalMemoStorageTest` (Phase 5, extended in Phase 7 with content-
+  manifest coverage) for the SQLite index/sync layer. `app/src/test/`
+  additionally has plain-JUnit `CategorizationReliabilityTest` (see
+  above) - fast and deterministic, runs on the JVM with `./gradlew
+  :app:testDebugUnitTest`, no emulator required, unlike everything else
+  in this list.
   Unlike iOS's Simulator (where Vision OCR/classification are unreliable),
   ML Kit works fine on the emulator, so none of these are skipped here -
   all run for real, including the two model-downloading ones. **Real bug
