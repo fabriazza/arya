@@ -289,4 +289,52 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_not_equal "hijacked", other_memo.reload.title
   end
+
+  test "prepare_transition issues a to_cloud capability for a local memo" do
+    sign_in @user
+    memo = memos(:local_voice)
+
+    assert_difference("TransferCapability.count", 1) do
+      post prepare_transition_memo_url(memo), params: { direction: "to_cloud" }, as: :json
+    end
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal memo.id, body["memo_id"]
+    assert_equal "to_cloud", body["direction"]
+    assert body["capability"].present?
+  end
+
+  test "prepare_transition rejects a cloud memo requesting to_cloud" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    assert_no_difference("TransferCapability.count") do
+      post prepare_transition_memo_url(memo), params: { direction: "to_cloud" }, as: :json
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  test "prepare_transition is scoped to the current user (404 for someone else's memo)" do
+    sign_in @user
+    other_memo = memos(:other_user_cloud_text)
+
+    post prepare_transition_memo_url(other_memo), params: { direction: "to_local" }, as: :json
+
+    assert_response :not_found
+  end
+
+  test "prepare_transitions isolates failures across a bulk selection" do
+    sign_in @user
+    eligible = memos(:cloud_text)
+    ineligible = memos(:local_voice)
+
+    post prepare_transitions_memos_url,
+      params: { direction: "to_local", memo_ids: [ eligible.id, ineligible.id ] }, as: :json
+
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal [ eligible.id ], body["transitions"].map { |t| t["memo_id"] }
+  end
 end

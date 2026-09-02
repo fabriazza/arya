@@ -4,7 +4,15 @@ Rails.application.routes.draw do
 
   resources :memos, only: %i[index show new create edit update] do
     get :sync, on: :collection
+    post :prepare_transition, on: :member
+    post :prepare_transitions, on: :collection
   end
+
+  # These endpoints authenticate with one-time, memo-scoped bearer credentials
+  # issued by `prepare_transition`; native clients never need Rails cookies.
+  post "privacy_transitions/to_cloud", to: "privacy_transitions#to_cloud"
+  post "privacy_transitions/to_local_manifest", to: "privacy_transitions#to_local_manifest"
+  post "privacy_transitions/finalize_to_local", to: "privacy_transitions#finalize_to_local"
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
   # Can be used by load balancers and uptime monitors to verify that the app is live.

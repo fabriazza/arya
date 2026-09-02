@@ -1,5 +1,5 @@
 class MemosController < ApplicationController
-  before_action :set_memo, only: %i[show edit update]
+  before_action :set_memo, only: %i[show edit update prepare_transition]
 
   def index
     @memos = current_user.memos.order(created_at: :desc)
@@ -20,6 +20,26 @@ class MemosController < ApplicationController
     @memos = @memos.where("updated_at > ?", parse_updated_since) if params[:updated_since].present?
 
     render formats: :json
+  end
+
+  def prepare_transition
+    render json: prepare_transition_for(@memo, params.require(:direction))
+  rescue ActionController::ParameterMissing, ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def prepare_transitions
+    direction = params.require(:direction)
+    ids = Array(params[:memo_ids]).uniq
+    render json: {
+      transitions: current_user.memos.where(id: ids).filter_map do |memo|
+        prepare_transition_for(memo, direction)
+      rescue ArgumentError
+        nil
+      end
+    }
+  rescue ActionController::ParameterMissing => e
+    render json: { error: e.message }, status: :unprocessable_entity
   end
 
   def edit
@@ -83,6 +103,15 @@ class MemosController < ApplicationController
   end
 
   private
+
+  def prepare_transition_for(memo, direction)
+    expected_mode = direction.to_s == "to_cloud" ? "local" : "cloud"
+    raise ArgumentError, "direction must be to_cloud or to_local" unless %w[to_cloud to_local].include?(direction.to_s)
+    raise ArgumentError, "memo is not eligible for this transition" unless memo.privacy_mode == expected_mode
+
+    _capability, token = TransferCapability.issue!(user: current_user, memo: memo, direction: direction)
+    { memo_id: memo.id, direction: direction, capability: token, expires_at: TransferCapability::TOKEN_TTL.from_now.iso8601 }
+  end
 
   def parse_updated_since
     Time.iso8601(params[:updated_since])
@@ -160,18 +189,6 @@ class MemosController < ApplicationController
   # `CategorizeJob`, same as before this phase. Local mode is untouched —
   # its processing happens on-device (Phase 4/5).
   def enqueue_processing(memo)
-    return unless memo.cloud?
-
-    expected = memo.expected_extraction_sources
-
-    if expected.empty?
-      CategorizeJob.perform_later(memo.id) if memo.text_content.present?
-      return
-    end
-
-    TranscribeJob.perform_later(memo.id) if expected.include?("voice")
-    AnalyzeImageJob.perform_later(memo.id) if expected.include?("image")
-    ExtractDocumentTextJob.perform_later(memo.id) if expected.include?("document")
-    FetchLinkJob.perform_later(memo.id) if expected.include?("link")
+    CloudMemoProcessing.enqueue(memo)
   end
 end
