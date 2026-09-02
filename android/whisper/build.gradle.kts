@@ -25,6 +25,10 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += "-DCMAKE_BUILD_TYPE=Release"
+                // Android 15+/16 KB page-size devices require native ELF
+                // segments to be linked with 16 KB-compatible alignment.
+                // NDK r27 propagates this to CMake's Android toolchain.
+                arguments += "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"
             }
         }
     }
