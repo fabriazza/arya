@@ -34,6 +34,151 @@ enum LocalMemoStorage {
         memoDirectory(memoId: memoId).appendingPathComponent("document.\(fileExtension)")
     }
 
+    // Collision-safe paths for Phase 7 multi-attachment manifests.
+    static func attachmentURL(memoId: String, kind: String, fileExtension: String) -> URL {
+        memoDirectory(memoId: memoId).appendingPathComponent("\(kind)-\(UUID().uuidString).\(fileExtension)")
+    }
+
+    static func textURL(memoId: String) -> URL { memoDirectory(memoId: memoId).appendingPathComponent("text.txt") }
+
+    static func writeText(memoId: String, text: String) {
+        let url = textURL(memoId: memoId)
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        updateManifest(memoId: memoId) { $0.textFilePath = url.path }
+    }
+
+    static func registerAudio(memoId: String, url: URL) { updateManifest(memoId: memoId) { $0.audioFilePath = url.path } }
+    static func registerAttachment(memoId: String, url: URL, kind: String) {
+        updateManifest(memoId: memoId) { record in
+            var paths = (try? JSONDecoder().decode([String].self, from: Data((kind == "image" ? record.imageFilePaths : record.documentFilePaths).utf8))) ?? []
+            paths.append(url.path)
+            let json = String(data: (try? JSONEncoder().encode(paths)) ?? Data("[]".utf8), encoding: .utf8) ?? "[]"
+            if kind == "image" { record.imageFilePaths = json } else { record.documentFilePaths = json }
+        }
+    }
+    static func updateManifest(memoId: String, _ change: (inout LocalMemoRecord) -> Void) {
+        try? dbQueue.write { db in
+            var record = (try LocalMemoRecord.fetchOne(db, key: memoId)) ?? LocalMemoRecord.empty(id: memoId)
+            change(&record); try record.save(db)
+        }
+    }
+    static func localText(memoId: String) -> String { (try? String(contentsOf: textURL(memoId: memoId))) ?? "" }
+    /// Overwrites (not appends) a memo's manifest with cloud-authoritative
+    /// content just downloaded/staged by `PrivacyTransitionComponent`'s
+    /// Cloud -> Local flow - cloud is the source of truth at that point, so
+    /// unlike `registerAttachment`/`registerLinks` (which accumulate
+    /// on-device captures), this replaces every content field outright.
+    /// `imagePaths`/`documentPaths`/`audioPath` must already point at their
+    /// final (already-moved-into-place) sandbox locations.
+    static func replaceContent(
+        memoId: String, text: String?, linkUrls: [String], audioPath: String?,
+        imagePaths: [String], documentPaths: [String],
+        metadataImages: [[String: String]], metadataLinks: [[String: String]]
+    ) {
+        var textPath: String?
+        if let text, !text.isEmpty {
+            let url = textURL(memoId: memoId)
+            try? text.write(to: url, atomically: true, encoding: .utf8)
+            textPath = url.path
+        }
+
+        updateManifest(memoId: memoId) { record in
+            record.textFilePath = textPath
+            record.audioFilePath = audioPath
+            record.imageFilePaths = Self.jsonArray(imagePaths)
+            record.documentFilePaths = Self.jsonArray(documentPaths)
+            record.linkUrls = Self.jsonArray(linkUrls)
+
+            var metadata: [String: Any] = [:]
+            if !metadataImages.isEmpty { metadata["images"] = metadataImages }
+            if !metadataLinks.isEmpty { metadata["links"] = metadataLinks }
+            record.metadata = (try? JSONSerialization.data(withJSONObject: metadata))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        }
+    }
+
+    private static func jsonArray(_ values: [String]) -> String {
+        (try? JSONEncoder().encode(values)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+    }
+
+    static func localPath(memoId: String, kind: String, index: Int) -> String? {
+        guard let record = try? dbQueue.read({ try LocalMemoRecord.fetchOne($0, key: memoId) }) else { return nil }
+        if kind == "audio" { return record.audioFilePath }
+        let json = kind == "image" ? record.imageFilePaths : record.documentFilePaths
+        guard let paths = (try? JSONDecoder().decode([String].self, from: Data(json.utf8))), paths.indices.contains(index) else { return nil }
+        return paths[index]
+    }
+
+    // Phase 7: raw link URLs (+ fetched title/description, mirrored into
+    // `metadata["links"]`) have no separate file and no cloud job that can
+    // regenerate them later, so - like typed text - they must be persisted
+    // verbatim into the manifest as soon as `bridge--local_link_fetcher`
+    // fetches them (see PHASE7_ARCHITECTURE.md §5).
+    static func registerLinks(memoId: String, entries: [(url: String, title: String, description: String)]) {
+        guard !entries.isEmpty else { return }
+
+        updateManifest(memoId: memoId) { record in
+            var urls = (try? JSONDecoder().decode([String].self, from: Data(record.linkUrls.utf8))) ?? []
+            for entry in entries where !urls.contains(entry.url) { urls.append(entry.url) }
+            record.linkUrls = (try? JSONEncoder().encode(urls)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+
+            var metadata = (try? JSONSerialization.jsonObject(with: Data(record.metadata.utf8))) as? [String: Any] ?? [:]
+            var links = metadata["links"] as? [[String: Any]] ?? []
+            for entry in entries where !links.contains(where: { ($0["url"] as? String) == entry.url }) {
+                links.append([ "url": entry.url, "title": entry.title, "description": entry.description ])
+            }
+            metadata["links"] = links
+            if let data = try? JSONSerialization.data(withJSONObject: metadata), let json = String(data: data, encoding: .utf8) {
+                record.metadata = json
+            }
+        }
+    }
+
+    static func localLinks(memoId: String) -> [String] {
+        guard let record = try? dbQueue.read({ try LocalMemoRecord.fetchOne($0, key: memoId) }) else { return [] }
+        return (try? JSONDecoder().decode([String].self, from: Data(record.linkUrls.utf8))) ?? []
+    }
+
+    // Phase 7: everything a Local -> Cloud transfer needs to upload, read
+    // once as a snapshot immediately before building the multipart request
+    // (see `PrivacyTransitionComponent`).
+    struct ContentManifest {
+        let text: String?
+        let linkUrls: [String]
+        let audioPath: String?
+        let imagePaths: [String]
+        let documentPaths: [String]
+        let imageDescriptions: [String]
+    }
+
+    static func contentManifest(memoId: String) -> ContentManifest {
+        let record = try? dbQueue.read { db in try LocalMemoRecord.fetchOne(db, key: memoId) }
+        let flattened = record.flatMap { $0 }
+        let imagePaths = flattened.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.imageFilePaths.utf8)) } ?? []
+        let documentPaths = flattened.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.documentFilePaths.utf8)) } ?? []
+        let linkUrls = flattened.flatMap { try? JSONDecoder().decode([String].self, from: Data($0.linkUrls.utf8)) } ?? []
+        let metadata = flattened.flatMap { (try? JSONSerialization.jsonObject(with: Data($0.metadata.utf8))) as? [String: Any] } ?? [:]
+        let images = metadata["images"] as? [[String: Any]] ?? []
+        let descriptions = images.compactMap { $0["description"] as? String }.filter { !$0.isEmpty }
+        let text = flattened?.textFilePath.flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }
+
+        return ContentManifest(
+            text: text, linkUrls: linkUrls, audioPath: flattened?.audioFilePath,
+            imagePaths: imagePaths, documentPaths: documentPaths, imageDescriptions: descriptions
+        )
+    }
+
+    /// Deletes a memo's entire sandbox directory (audio/image/document
+    /// files, typed-text file) and its SQLite manifest row. Called only
+    /// after a native transfer finalization confirmation - see
+    /// `PrivacyTransitionComponent`. Never called speculatively/on failure.
+    static func clearManifest(memoId: String) {
+        try? FileManager.default.removeItem(at: memoDirectory(memoId: memoId))
+        try? dbQueue.write { db in
+            _ = try LocalMemoRecord.deleteOne(db, key: memoId)
+        }
+    }
+
     // MARK: - Phase 5: on-device SQLite index + sync
 
     static let dbQueue: DatabaseQueue = {

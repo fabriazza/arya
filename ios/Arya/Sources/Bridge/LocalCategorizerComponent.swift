@@ -10,6 +10,13 @@ private struct CategorizeMessageData: Decodable {
     let imageDescription: String?
 }
 
+private struct RegisterTextMessageData: Decodable {
+    let memoId: String
+    let text: String
+}
+
+private struct AckReply: Encodable {}
+
 /// Native counterpart of
 /// app/javascript/controllers/bridge/local_categorizer_controller.js
 /// (bridge component 2, PLAN.md Phase 4, revised Phase 6). Runs the
@@ -27,7 +34,17 @@ final class LocalCategorizerComponent: BridgeComponent {
     override class var name: String { "local_categorizer" }
 
     override func onReceive(message: Message) {
-        guard message.event == "categorize" else { return }
+        switch message.event {
+        case "categorize":
+            handleCategorize(message)
+        case "registerText":
+            handleRegisterText(message)
+        default:
+            break
+        }
+    }
+
+    private func handleCategorize(_ message: Message) {
         guard let data: CategorizeMessageData = message.data() else { return }
         let imageDescription = data.imageDescription ?? ""
         guard !data.text.isEmpty || !imageDescription.isEmpty else { return }
@@ -42,5 +59,17 @@ final class LocalCategorizerComponent: BridgeComponent {
                 NSLog("LocalCategorizerComponent: categorization failed: \(error)")
             }
         }
+    }
+
+    // Phase 7: persists the literal typed-text field (content_type "text")
+    // into the local content manifest - see PHASE7_ARCHITECTURE.md §5 and
+    // `LocalMemoStorage.writeText`. Every other capture source has a raw
+    // file a cloud job can re-derive text from later; typed text has none,
+    // so it must be stored verbatim here to survive a future Local ->
+    // Cloud transfer.
+    private func handleRegisterText(_ message: Message) {
+        guard let data: RegisterTextMessageData = message.data() else { return }
+        LocalMemoStorage.writeText(memoId: data.memoId, text: data.text)
+        reply(to: "registerText", with: AckReply())
     }
 }

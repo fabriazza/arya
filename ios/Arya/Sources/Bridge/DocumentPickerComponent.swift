@@ -68,8 +68,7 @@ private final class DocumentPickerDelegateHelper: NSObject, UIDocumentPickerDele
         let accessed = sourceURL.startAccessingSecurityScopedResource()
         defer { if accessed { sourceURL.stopAccessingSecurityScopedResource() } }
 
-        let destinationURL = LocalMemoStorage.documentURL(memoId: memoId)
-        try? FileManager.default.removeItem(at: destinationURL)
+        let destinationURL = LocalMemoStorage.attachmentURL(memoId: memoId, kind: "document", fileExtension: sourceURL.pathExtension.isEmpty ? "pdf" : sourceURL.pathExtension)
         do {
             try FileManager.default.copyItem(at: sourceURL, to: destinationURL)
         } catch {
@@ -77,6 +76,7 @@ private final class DocumentPickerDelegateHelper: NSObject, UIDocumentPickerDele
             return
         }
 
+        LocalMemoStorage.registerAttachment(memoId: memoId, url: destinationURL, kind: "document")
         Task.detached(priority: .userInitiated) {
             let text = (try? PdfWrapper.extractText(pdfPath: destinationURL.path)) ?? ""
             await MainActor.run { self.onResult(text) }

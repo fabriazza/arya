@@ -21,7 +21,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             ImagePickerComponent.self,
             DocumentPickerComponent.self,
             LocalLinkFetcherComponent.self,
-            SyncComponent.self
+            SyncComponent.self,
+            PrivacyTransitionComponent.self
         ])
         return true
     }

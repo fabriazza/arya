@@ -83,8 +83,9 @@ private final class PickerDelegateHelper: NSObject, PHPickerViewControllerDelega
                 return
             }
 
-            let url = LocalMemoStorage.imageURL(memoId: memoId)
+            let url = LocalMemoStorage.attachmentURL(memoId: memoId, kind: "image", fileExtension: "jpg")
             try? jpegData.write(to: url)
+            LocalMemoStorage.registerAttachment(memoId: memoId, url: url, kind: "image")
 
             Task.detached(priority: .userInitiated) {
                 let text = (try? OcrWrapper.recognizeText(imagePath: url.path)) ?? ""

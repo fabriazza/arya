@@ -10,6 +10,18 @@ private struct LinkMetadataMessageData: Encodable {
     let description: String
 }
 
+private struct RegisterLinksMessageData: Decodable {
+    struct Entry: Decodable {
+        let url: String
+        let title: String?
+        let description: String?
+    }
+    let memoId: String
+    let links: [Entry]
+}
+
+private struct AckReply: Encodable {}
+
 /// Native counterpart of
 /// app/javascript/controllers/bridge/local_link_fetcher_controller.js
 /// (6th bridge component, PLAN.md Phase 6 decision 1). Fetches a URL's
@@ -29,7 +41,17 @@ final class LocalLinkFetcherComponent: BridgeComponent {
     override class var name: String { "local_link_fetcher" }
 
     override func onReceive(message: Message) {
-        guard message.event == "fetch" else { return }
+        switch message.event {
+        case "fetch":
+            handleFetch(message)
+        case "registerLinks":
+            handleRegisterLinks(message)
+        default:
+            break
+        }
+    }
+
+    private func handleFetch(_ message: Message) {
         guard let data: FetchMessageData = message.data(), let url = URL(string: data.url) else {
             reply(to: "fetch", with: LinkMetadataMessageData(title: "", description: ""))
             return
@@ -44,6 +66,17 @@ final class LocalLinkFetcherComponent: BridgeComponent {
                 self?.reply(to: "fetch", with: LinkMetadataMessageData(title: title, description: description))
             }
         }
+    }
+
+    // Phase 7: persists the raw URL(s) - plus their fetched title/
+    // description, mirrored into local metadata - into the manifest. Like
+    // typed text, a link has no separate raw file and nothing a cloud job
+    // can re-derive it from later (see PHASE7_ARCHITECTURE.md §5).
+    private func handleRegisterLinks(_ message: Message) {
+        guard let data: RegisterLinksMessageData = message.data() else { return }
+        let entries = data.links.map { (url: $0.url, title: $0.title ?? "", description: $0.description ?? "") }
+        LocalMemoStorage.registerLinks(memoId: data.memoId, entries: entries)
+        reply(to: "registerLinks", with: AckReply())
     }
 
     private static func fetchHTML(url: URL) async throws -> String {

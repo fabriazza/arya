@@ -120,4 +120,77 @@ final class LocalMemoStorageTests: XCTestCase {
         XCTAssertEqual(record?.syncState, "synced")
         XCTAssertEqual(record?.title, "Now on the server")
     }
+
+    // MARK: - Phase 7: local content manifest
+
+    func testWriteTextPersistsAndIsReadableVerbatim() throws {
+        let id = UUID().uuidString
+
+        LocalMemoStorage.writeText(memoId: id, text: "typed memo text")
+
+        XCTAssertEqual(LocalMemoStorage.localText(memoId: id), "typed memo text")
+        XCTAssertEqual(LocalMemoStorage.contentManifest(memoId: id).text, "typed memo text")
+    }
+
+    func testRegisterAttachmentAccumulatesCollisionSafePaths() throws {
+        let id = UUID().uuidString
+        let first = LocalMemoStorage.attachmentURL(memoId: id, kind: "image", fileExtension: "jpg")
+        try Data([1]).write(to: first)
+        let second = LocalMemoStorage.attachmentURL(memoId: id, kind: "image", fileExtension: "jpg")
+        try Data([2]).write(to: second)
+        XCTAssertNotEqual(first.path, second.path)
+
+        LocalMemoStorage.registerAttachment(memoId: id, url: first, kind: "image")
+        LocalMemoStorage.registerAttachment(memoId: id, url: second, kind: "image")
+
+        let manifest = LocalMemoStorage.contentManifest(memoId: id)
+        XCTAssertEqual(manifest.imagePaths, [ first.path, second.path ])
+    }
+
+    func testRegisterLinksDedupesByUrlAndIsReadableForPreview() throws {
+        let id = UUID().uuidString
+
+        LocalMemoStorage.registerLinks(memoId: id, entries: [ (url: "https://example.com", title: "Example", description: "A site") ])
+        LocalMemoStorage.registerLinks(memoId: id, entries: [ (url: "https://example.com", title: "Example", description: "A site") ])
+        LocalMemoStorage.registerLinks(memoId: id, entries: [ (url: "https://other.example", title: "Other", description: "") ])
+
+        let links = LocalMemoStorage.localLinks(memoId: id)
+        XCTAssertEqual(links, [ "https://example.com", "https://other.example" ])
+        XCTAssertEqual(LocalMemoStorage.contentManifest(memoId: id).linkUrls, links)
+    }
+
+    func testReplaceContentOverwritesManifestForCloudToLocalPromotion() throws {
+        let id = UUID().uuidString
+        LocalMemoStorage.registerLinks(memoId: id, entries: [ (url: "https://stale.example", title: "", description: "") ])
+
+        LocalMemoStorage.replaceContent(
+            memoId: id, text: "cloud text", linkUrls: [ "https://fresh.example" ], audioPath: "/tmp/audio.m4a",
+            imagePaths: [ "/tmp/image.jpg" ], documentPaths: [],
+            metadataImages: [ [ "description": "a cat" ] ], metadataLinks: []
+        )
+
+        let manifest = LocalMemoStorage.contentManifest(memoId: id)
+        XCTAssertEqual(manifest.text, "cloud text")
+        XCTAssertEqual(manifest.linkUrls, [ "https://fresh.example" ])
+        XCTAssertEqual(manifest.audioPath, "/tmp/audio.m4a")
+        XCTAssertEqual(manifest.imagePaths, [ "/tmp/image.jpg" ])
+        XCTAssertEqual(manifest.imageDescriptions, [ "a cat" ])
+    }
+
+    func testClearManifestRemovesFilesAndRow() throws {
+        let id = UUID().uuidString
+        let file = LocalMemoStorage.attachmentURL(memoId: id, kind: "image", fileExtension: "jpg")
+        try Data([1]).write(to: file)
+        LocalMemoStorage.registerAttachment(memoId: id, url: file, kind: "image")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        LocalMemoStorage.clearManifest(memoId: id)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(LocalMemoStorage.contentManifest(memoId: id).imagePaths.isEmpty)
+        let record = try LocalMemoStorage.dbQueue.read { db in
+            try LocalMemoRecord.fetchOne(db, key: id)
+        }
+        XCTAssertNil(record)
+    }
 }

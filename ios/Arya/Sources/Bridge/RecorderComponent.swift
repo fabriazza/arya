@@ -66,6 +66,7 @@ final class RecorderComponent: BridgeComponent {
         recorder.stop()
         self.recorder = nil
         let audioPath = recorder.url.path
+        LocalMemoStorage.registerAudio(memoId: recorder.url.deletingLastPathComponent().lastPathComponent, url: recorder.url)
 
         Task {
             do {
