@@ -5,7 +5,7 @@
 compact = local_assigns.fetch(:compact, false)
 %>
 <%= turbo_frame_tag memo do %>
-  <div class="border rounded p-3">
+  <div class="border rounded p-3" <% unless compact %>data-controller="bridge--privacy-transition" data-bridge--privacy-transition-memo-id="<%= memo.id %>"<% end %>>
     <div class="flex items-center justify-between">
       <div>
         <% if compact %>
@@ -88,9 +88,27 @@ compact = local_assigns.fetch(:compact, false)
       <% end %>
 
       <% if memo.local? %>
-        <p class="mt-4 text-sm text-gray-500">
-          This memo's content lives only on the device that created it.
-        </p>
+        <div class="mt-4 text-sm text-gray-500">
+          <p>This memo's content lives only on the device that created it.</p>
+          <% if hotwire_native_app? %>
+            <button type="button" data-action="bridge--privacy-transition#readLocal" class="mt-2 text-blue-700">Show local text</button>
+            <button type="button" data-action="bridge--privacy-transition#readLinks" class="ml-2 text-blue-700">Show local links</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="audio" class="ml-2 text-blue-700">Play audio</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="image" class="ml-2 text-blue-700">View images</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="document" class="ml-2 text-blue-700">View documents</button>
+            <p data-bridge--privacy-transition-target="localContent" class="whitespace-pre-wrap mt-2"></p>
+            <div data-bridge--privacy-transition-target="localLinks" class="text-sm mt-2"></div>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if hotwire_native_app? %>
+        <div class="mt-4">
+          <button type="button" data-action="bridge--privacy-transition#convert" data-memo-id="<%= memo.id %>" data-direction="<%= memo.local? ? "to_cloud" : "to_local" %>" class="text-sm text-blue-700">
+            <%= memo.local? ? "Move content to Cloud" : "Move content to Full Privacy" %>
+          </button>
+          <p data-bridge--privacy-transition-target="status" class="text-sm text-gray-500"></p>
+        </div>
       <% end %>
 
       <%

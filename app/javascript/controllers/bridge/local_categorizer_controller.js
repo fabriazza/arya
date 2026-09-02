@@ -44,7 +44,7 @@ export default class extends BridgeComponent {
   static component = "local_categorizer"
   static targets = [
     "organizeButton", "status", "titleField", "categoryField", "summaryField",
-    "tagsContainer", "tagsDisplay", "sourceText", "imageDescription", "contentType"
+    "tagsContainer", "tagsDisplay", "sourceText", "imageDescription", "contentType", "memoId"
   ]
 
   connect() {
@@ -63,12 +63,31 @@ export default class extends BridgeComponent {
 
     const text = this.currentSourceText
     const imageDescription = this.imageDescriptionTarget?.value?.trim() || ""
+    this.registerTypedText()
     if (!this.enabled || (!text && !imageDescription)) return
 
     this.statusTarget.textContent = "Organizing on-device…"
     this.send("categorize", { text, imageDescription }, (message) => {
       this.applyCategorization(message.data ?? {})
     })
+  }
+
+  // Phase 7: the literal typed-text field (content_type "text") is the
+  // only capture source with no corresponding raw file and no cloud
+  // extraction job to regenerate it from later - unlike a voice
+  // transcript/OCR/document text (all reproducible server-side from their
+  // own re-uploaded file), so it's the one piece of "sourceText" that must
+  // be persisted verbatim into the local content manifest for a future
+  // Local -> Cloud transfer (see PHASE7_ARCHITECTURE.md §5). Re-registers
+  // on every organize() call (idempotent overwrite), not just once.
+  registerTypedText() {
+    if (!this.enabled || !this.hasMemoIdTarget) return
+
+    const field = this.sourceTextTargets.find((el) => el.dataset.contentType === "text")
+    const text = field?.value?.trim() || ""
+    if (!text) return
+
+    this.send("registerText", { memoId: this.memoIdTarget.value, text }, () => {})
   }
 
   // Which sourceText-bearing sections actually have content right now,

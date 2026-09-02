@@ -33,7 +33,8 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <%= f.hidden_field :id, value: memo_id, data: {
     bridge__recorder_target: "memoId", bridge__image_picker_target: "memoId",
-    bridge__document_picker_target: "memoId"
+    bridge__document_picker_target: "memoId", bridge__local_categorizer_target: "memoId",
+    bridge__local_link_fetcher_target: "memoId"
   } %>
 
   <fieldset class="border rounded p-3">

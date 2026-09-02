@@ -6,7 +6,19 @@
     <%= link_to "New memo", new_memo_path, class: "px-3 py-2 bg-blue-600 text-white rounded" %>
   </div>
 
-  <div id="memos" class="space-y-2">
-    <%= render partial: "memos/memo", collection: @memos, as: :memo, locals: { compact: true } %>
+  <div data-controller="privacy-bulk">
+    <% if hotwire_native_app? %>
+      <div class="mb-3 flex gap-2">
+        <button type="button" data-action="privacy-bulk#convert" data-direction="to_cloud" class="text-sm text-blue-700">Selected to Cloud</button>
+        <button type="button" data-action="privacy-bulk#convert" data-direction="to_local" class="text-sm text-blue-700">Selected to Full Privacy</button>
+        <span data-privacy-bulk-target="status" class="text-sm text-gray-500"></span>
+      </div>
+    <% end %>
+    <div id="memos" class="space-y-2">
+      <% @memos.each do |memo| %>
+        <% if hotwire_native_app? %><input type="checkbox" value="<%= memo.id %>" data-privacy-bulk-target="item" aria-label="Select <%= memo.title %>"><% end %>
+        <%= render "memos/memo", memo: memo, compact: true %>
+      <% end %>
+    </div>
   </div>
 </div>

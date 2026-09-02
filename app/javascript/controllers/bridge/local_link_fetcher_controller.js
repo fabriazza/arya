@@ -18,7 +18,7 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // `LocalLinkFetcherComponent.kt`.
 export default class extends BridgeComponent {
   static component = "local_link_fetcher"
-  static targets = ["urlInput", "status", "extractedText"]
+  static targets = ["urlInput", "status", "extractedText", "memoId"]
 
   async fetch() {
     if (!this.enabled) return
@@ -38,6 +38,15 @@ export default class extends BridgeComponent {
     this.statusTarget.textContent = text
       ? "Link info fetched on-device."
       : "No metadata found for the given URL(s)."
+
+    // Phase 7: persist the raw URLs (and their fetched title/description)
+    // into the local content manifest - like typed text, a link has no
+    // separate raw file and no way to be reconstructed later except by
+    // storing the URL itself (see PHASE7_ARCHITECTURE.md §5).
+    if (this.hasMemoIdTarget) {
+      const links = urls.map((url, index) => ({ url, title: results[index]?.title || "", description: results[index]?.description || "" }))
+      this.send("registerLinks", { memoId: this.memoIdTarget.value, links }, () => {})
+    }
 
     this.dispatch("fetched", { detail: { text } })
   }
