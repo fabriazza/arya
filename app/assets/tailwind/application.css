@@ -6,3 +6,139 @@
    app/views/shared/_theme_script.html.erb) and "light"/"dark" must be
    forceable regardless of the OS setting. */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Shared web form skin. Native shells render these same controls through
+   Hotwire, so one responsive style keeps Android, iOS, and web aligned. */
+:root {
+  --arya-input-bg: rgba(255, 255, 255, 0.92);
+  --arya-input-border: rgba(100, 116, 139, 0.30);
+  --arya-input-text: #0f172a;
+  --arya-input-placeholder: #94a3b8;
+}
+
+html,
+body {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: clip;
+}
+
+/* Safari gives fieldsets and some form controls intrinsic minimum widths.
+   Reset those widths so mobile pages cannot become wider than viewport. */
+body > *,
+body form,
+body fieldset,
+body turbo-frame,
+body input,
+body textarea,
+body select,
+body button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body fieldset {
+  min-inline-size: 0;
+}
+
+.mobile-page {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.memo-form-page {
+  padding-bottom: 7rem !important;
+}
+
+.mobile-page > *,
+.mobile-page form,
+.mobile-page form > *,
+.mobile-page fieldset,
+.mobile-page fieldset > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* User content, generated titles, URLs, and processing labels must never
+   enlarge mobile viewport. */
+body :is(p, a, span, li) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+html.dark {
+  --arya-input-bg: rgba(255, 255, 255, 0.055);
+  --arya-input-border: rgba(255, 255, 255, 0.13);
+  --arya-input-text: #f8fafc;
+  --arya-input-placeholder: #64748b;
+}
+
+body input:is([type="text"], [type="email"], [type="password"], [type="url"], [type="search"], [type="number"], [type="tel"]),
+body textarea,
+body select {
+  width: 100%;
+  min-height: 3rem;
+  border: 1px solid var(--arya-input-border) !important;
+  border-radius: 0.875rem !important;
+  background: var(--arya-input-bg) !important;
+  color: var(--arya-input-text) !important;
+  padding: 0.75rem 0.875rem !important;
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+body textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+body input::placeholder,
+body textarea::placeholder {
+  color: var(--arya-input-placeholder);
+}
+
+body input:is([type="text"], [type="email"], [type="password"], [type="url"], [type="search"], [type="number"], [type="tel"]):focus,
+body textarea:focus,
+body select:focus {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16), 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+body input:disabled,
+body textarea:disabled,
+body input[readonly] {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+body input:is([type="radio"], [type="checkbox"]) {
+  accent-color: #34d399;
+}
+
+body input[type="file"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--arya-input-placeholder);
+  border: 1px dashed var(--arya-input-border);
+  border-radius: 0.875rem;
+  background: var(--arya-input-bg);
+  padding: 0.4rem;
+}
+
+body input[type="file"]::file-selector-button {
+  border: 0;
+  border-radius: 0.65rem;
+  background: rgba(52, 211, 153, 0.14);
+  color: var(--arya-input-text);
+  font-weight: 600;
+  padding: 0.6rem 0.8rem;
+  margin-right: 0.7rem;
+  cursor: pointer;
+}

@@ -39,15 +39,15 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <fieldset class="border border-gray-200 dark:border-white/10 rounded p-3">
     <legend class="font-medium px-1">Privacy mode</legend>
-    <div class="flex gap-4">
-      <label class="flex items-center gap-2 dark:text-gray-300">
+    <div class="flex flex-col gap-2">
+      <label class="flex min-w-0 items-center gap-2 dark:text-gray-300">
         <%= f.radio_button :privacy_mode, "cloud", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
         Cloud (server transcribes &amp; organizes)
       </label>
-      <label class="flex items-center gap-2 dark:text-gray-300">
+      <label class="flex min-w-0 items-center gap-2 dark:text-gray-300">
         <%= f.radio_button :privacy_mode, "local", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"

@@ -10,17 +10,25 @@
     toggle `.dark` on <html>. %>
 <script>
   (function () {
-    var preference = document.documentElement.dataset.themePreference;
     var media = window.matchMedia("(prefers-color-scheme: dark)");
 
+    function preference() {
+      // Turbo replaces <body>, not <html>. Body therefore carries fresh
+      // server preference after Settings redirects; html is initial-load fallback.
+      return document.body?.dataset.themePreference ||
+        document.documentElement.dataset.themePreference || "device";
+    }
+
     function apply() {
-      var dark = preference === "dark" || (preference === "device" && media.matches);
+      var value = preference();
+      var dark = value === "dark" || (value === "device" && media.matches);
       document.documentElement.classList.toggle("dark", dark);
     }
 
     apply();
+    document.addEventListener("turbo:load", apply);
     media.addEventListener("change", function () {
-      if (preference === "device") apply();
+      if (preference() === "device") apply();
     });
   })();
 </script>

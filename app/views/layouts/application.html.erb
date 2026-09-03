@@ -25,9 +25,13 @@
     <%= javascript_importmap_tags %>
   </head>
 
-  <body class="bg-gray-50 dark:bg-[#0a0e1a] dark:text-white pt-[env(safe-area-inset-top)]" data-controller="bridge--sync" data-action="turbo:submit-start@document->bridge--sync#handleSubmitStart turbo:submit-end@document->bridge--sync#handleSubmitEnd">
-    <p class="notice"><%= notice %></p>
-    <p class="alert"><%= alert %></p>
+  <body class="bg-gray-50 dark:bg-[#0a0e1a] dark:text-white pt-[env(safe-area-inset-top)]" data-theme-preference="<%= theme_preference %>" data-controller="bridge--sync" data-action="turbo:submit-start@document->bridge--sync#handleSubmitStart turbo:submit-end@document->bridge--sync#handleSubmitEnd">
+    <% if notice.present? && !hotwire_native_app? %>
+      <p class="notice"><%= notice %></p>
+    <% end %>
+    <% if alert.present? %>
+      <p class="alert"><%= alert %></p>
+    <% end %>
     <%= yield %>
   </body>
 </html>

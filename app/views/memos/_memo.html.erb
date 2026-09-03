@@ -6,14 +6,14 @@ compact = local_assigns.fetch(:compact, false)
 %>
 <%= turbo_frame_tag memo do %>
   <div class="border border-gray-200 dark:border-white/10 rounded p-3" <% unless compact %>data-controller="bridge--privacy-transition" data-bridge--privacy-transition-memo-id="<%= memo.id %>"<% end %>>
-    <div class="flex items-center justify-between">
-      <div>
+    <div class="flex min-w-0 items-center justify-between gap-2">
+      <div class="min-w-0 flex-1">
         <% if compact %>
-          <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium dark:text-white" %>
+          <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium break-words dark:text-white" %>
         <% else %>
           <span class="font-medium text-xl dark:text-white"><%= memo.title.presence || "Untitled" %></span>
         <% end %>
-        <div class="text-sm text-gray-500 dark:text-gray-400">
+        <div class="break-words text-sm text-gray-500 dark:text-gray-400">
           <span><%= memo.content_type.humanize %></span> ·
           <span class="<%= memo.local? ? 'text-green-700 dark:text-emerald-400' : 'text-blue-700 dark:text-blue-400' %>">
             <%= memo.local? ? "Full Privacy (on-device)" : "Cloud" %>

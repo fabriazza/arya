@@ -12,6 +12,6 @@ when "done"                 then [ "Done",                 "bg-green-100 dark:bg
 when "failed"               then [ "Failed",               "bg-red-100 dark:bg-red-500/20 text-red-700 dark:text-red-300" ]
 end
 %>
-<span class="px-2 py-1 rounded text-xs whitespace-nowrap <%= classes %>" title="<%= memo.metadata["error"] if memo.failed? %>">
+<span class="shrink-0 px-2 py-1 rounded text-xs whitespace-nowrap <%= classes %>" title="<%= memo.metadata["error"] if memo.failed? %>">
   <%= label %>
 </span>
