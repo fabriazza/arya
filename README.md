@@ -295,15 +295,19 @@ and decisions.
   ```
 - **Point it at your Rails server**: pass `-PAryaServerUrl=...` to
   Gradle, or edit the default in `app/build.gradle.kts`.
-  - Android **emulator**: `http://10.0.2.2:3000` (default) - the
-    emulator's host-loopback alias for your Mac's `bin/dev`.
-  - **Real device over USB**: use your Mac's LAN IP instead (e.g.
-    `http://192.168.1.23:3000`), and make sure `bin/dev`'s Puma binds
+  - Android **emulator**: pass
+    `-PAryaServerUrl=http://10.0.2.2:3000`; `10.0.2.2` is the emulator's
+    host-loopback alias for your Mac's `bin/dev`.
+  - **Real device over USB**: default is current development Mac LAN IP,
+    `http://192.168.1.95:3000`. Override it when that address changes
+    (e.g. `-PAryaServerUrl=http://192.168.1.23:3000`), and make sure
+    `bin/dev`'s Puma binds
     beyond `127.0.0.1` (e.g. `bin/rails server -b 0.0.0.0`). No Google Play
     account needed for USB-debug installs via Android Studio/`adb install`.
   - Cleartext HTTP for local dev is allowed via
-    `res/xml/network_security_config.xml`, scoped to `10.0.2.2`/`localhost`
-    - **tighten this before any real distribution**, see "Publishing" below.
+    `res/xml/network_security_config.xml`, scoped to `10.0.2.2`,
+    `localhost`, and current LAN development host - **tighten this before
+    any real distribution**, see "Publishing" below.
 - **Three Gradle modules**, not one - `:whisper` and `:aichat` each vendor
   their own copy of `ggml` (from whisper.cpp and llama.cpp respectively)
   with identically-named CMake targets, so they can't share one native
