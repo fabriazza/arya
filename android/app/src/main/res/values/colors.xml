@@ -23,4 +23,12 @@
          Light/Dark/Device setting (see app/views/settings), matching the
          permanently-dark arya-landing aesthetic for native chrome. -->
     <color name="bottom_bar_surface">@color/dark_navy</color>
+
+    <!-- Tab item tint states - selected uses the CTA gradient's emerald
+         stop as an accent (cheap stand-in for the full gradient, which
+         Android's icon tinting can't do per-glyph); unselected is a muted
+         white so icons/labels read clearly against bottom_bar_surface
+         without competing with the selected tab or the FAB. -->
+    <color name="bottom_bar_item_selected">@color/gradient_emerald</color>
+    <color name="bottom_bar_item_unselected">#8A93A6</color>
 </resources>

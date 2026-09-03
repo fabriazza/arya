@@ -7,7 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.google.android.material.bottomappbar.BottomAppBar
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import dev.hotwire.navigation.activities.HotwireActivity
 import dev.hotwire.navigation.navigator.NavigatorConfiguration
@@ -18,8 +18,8 @@ import dev.hotwire.navigation.util.applyDefaultImeWindowInsets
 // projects". All product logic (Memo model, views, controllers, background
 // jobs) lives in the Rails app; this project only exists to host a
 // WebView via Hotwire Native's Navigator, register the Phase 4 bridge
-// components, and provide the native bottom tab bar (Memos / New memo /
-// Settings) - see app/javascript/controllers/bridge/*.js on the Rails
+// components, and provide the native bottom tab bar (Memos, Settings,
+// plus a floating "+" for New memo) - see app/javascript/controllers/bridge/*.js on the Rails
 // side for the matching web halves and the wire protocol each bridge
 // component speaks.
 class MainActivity : HotwireActivity() {
@@ -76,8 +76,21 @@ class MainActivity : HotwireActivity() {
         val isAuthPath = authPathPatterns.any { it.containsMatchIn(path) }
         val visible = !isAuthPath
 
-        findViewById<BottomAppBar>(R.id.bottom_app_bar).visibility = if (visible) View.VISIBLE else View.GONE
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_nav)
+        bottomNav.visibility = if (visible) View.VISIBLE else View.GONE
         findViewById<FloatingActionButton>(R.id.fab_new_memo).visibility = if (visible) View.VISIBLE else View.GONE
+
+        // Keep the selected tab in sync with whatever page is actually
+        // showing, since taps on the web app's own links (not just the tab
+        // bar) can also move between /settings and everything else.
+        if (visible) {
+            val selectedId = if (path.startsWith("/settings")) R.id.menu_settings else R.id.menu_memos
+            if (bottomNav.selectedItemId != selectedId) {
+                bottomNav.setOnItemSelectedListener(null)
+                bottomNav.selectedItemId = selectedId
+                bottomNav.setOnItemSelectedListener { item -> onTabSelected(item.itemId) }
+            }
+        }
 
         // The bar floats on top of the WebView (CoordinatorLayout, both
         // full-size siblings) rather than pushing it up via normal layout
@@ -86,9 +99,9 @@ class MainActivity : HotwireActivity() {
         // the top: edge-to-edge means content starts at y=0 under the
         // status bar unless we pad for it (see statusBarInsetPx above).
         val bottomInsetPx = if (visible) {
-            // BottomAppBar's own height (56dp) plus extra clearance for the
-            // center FAB, which floats above the bar's top edge.
-            (84 * resources.displayMetrics.density).toInt()
+            // BottomNavigationView's own height (~64dp with labels) plus
+            // extra clearance for the center FAB, which floats above it.
+            (92 * resources.displayMetrics.density).toInt()
         } else {
             0
         }
@@ -98,22 +111,20 @@ class MainActivity : HotwireActivity() {
         webHost.setPadding(webHost.paddingLeft, topInsetPx, webHost.paddingRight, bottomInsetPx)
     }
 
-    private fun configureBottomBar() {
-        val bottomBar = findViewById<BottomAppBar>(R.id.bottom_app_bar)
-        val fab = findViewById<FloatingActionButton>(R.id.fab_new_memo)
+    private fun onTabSelected(itemId: Int): Boolean {
+        val url = when (itemId) {
+            R.id.menu_settings -> "${BuildConfig.ARYA_SERVER_URL}/settings"
+            else -> BuildConfig.ARYA_SERVER_URL
+        }
+        navigator.route(url)
+        return true
+    }
 
-        bottomBar.setNavigationOnClickListener {
-            navigator.route(BuildConfig.ARYA_SERVER_URL)
+    private fun configureBottomBar() {
+        findViewById<BottomNavigationView>(R.id.bottom_nav).setOnItemSelectedListener { item ->
+            onTabSelected(item.itemId)
         }
-        bottomBar.setOnMenuItemClickListener { item ->
-            if (item.itemId == R.id.menu_settings) {
-                navigator.route("${BuildConfig.ARYA_SERVER_URL}/settings")
-                true
-            } else {
-                false
-            }
-        }
-        fab.setOnClickListener {
+        findViewById<FloatingActionButton>(R.id.fab_new_memo).setOnClickListener {
             navigator.route("${BuildConfig.ARYA_SERVER_URL}/memos/new")
         }
     }

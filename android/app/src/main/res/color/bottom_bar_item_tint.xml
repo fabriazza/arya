@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Icon + label color per state for the bottom tab bar - see
+     colors.xml's bottom_bar_item_selected/unselected. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/bottom_bar_item_selected" android:state_checked="true" />
+    <item android:color="@color/bottom_bar_item_unselected" />
+</selector>

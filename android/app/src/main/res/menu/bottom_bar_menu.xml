@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<menu xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto">
+<!-- Two real tabs (Memos, Settings), each icon+label - mirrors the iOS
+     shell's AryaTabBarController.memosTab/settingsTab. The center "+" is a
+     floating action button layered on top (see activity_main.xml), not a
+     third menu item, matching the iOS "+" overlay. -->
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/menu_memos"
+        android:icon="@drawable/ic_memos"
+        android:title="Memos" />
     <item
         android:id="@+id/menu_settings"
         android:icon="@drawable/ic_settings"
-        android:title="Settings"
-        app:showAsAction="always" />
+        android:title="Settings" />
 </menu>

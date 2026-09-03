@@ -17,6 +17,28 @@
          gradient on API <31, where core-splashscreen draws the icon
          directly over the activity theme's background instead of using
          the platform SplashScreen API. -->
+    <!-- Rounded top corners on the tab bar so it reads as a floating card
+         rather than Material's default hard-edged, flat-shadow strip -
+         part of what made the stock BottomAppBar look out of place next
+         to the gradient/dark aesthetic used everywhere else. -->
+    <style name="ShapeAppearance.Arya.BottomBar" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSizeTopLeft">20dp</item>
+        <item name="cornerSizeTopRight">20dp</item>
+        <item name="cornerSizeBottomLeft">0dp</item>
+        <item name="cornerSizeBottomRight">0dp</item>
+    </style>
+
+    <style name="Widget.Arya.BottomNavigationView" parent="Widget.MaterialComponents.BottomNavigationView">
+        <item name="backgroundTint">@color/bottom_bar_surface</item>
+        <item name="itemIconTint">@color/bottom_bar_item_tint</item>
+        <item name="itemTextColor">@color/bottom_bar_item_tint</item>
+        <item name="itemActiveIndicatorStyle">@null</item>
+        <item name="labelVisibilityMode">labeled</item>
+        <item name="elevation">12dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Arya.BottomBar</item>
+    </style>
+
     <style name="Theme.Arya.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/dark_navy</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/logo_mark</item>
