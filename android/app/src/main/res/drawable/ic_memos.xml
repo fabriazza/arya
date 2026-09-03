@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Material Icons "graphic_eq": clean waveform matching iOS Memos icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M4,6 h16 v2 h-16 z M4,11 h16 v2 h-16 z M4,16 h10 v2 h-10 z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M3,10h2v4H3zM7,6h2v12H7zM11,2h2v20h-2zM15,6h2v12h-2zM19,10h2v4h-2z" />
 </vector>

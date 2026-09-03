@@ -37,6 +37,9 @@
         <item name="labelVisibilityMode">labeled</item>
         <item name="elevation">12dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Arya.BottomBar</item>
+        <!-- MainActivity positions whole bar above system navigation. Disable
+             Material's default strategy of extending/padding bar behind it. -->
+        <item name="paddingBottomSystemWindowInsets">false</item>
     </style>
 
     <style name="Theme.Arya.Splash" parent="Theme.SplashScreen">

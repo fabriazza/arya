@@ -3,12 +3,14 @@ package dev.arya.arya
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageButton
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updateLayoutParams
 import com.google.android.material.bottomnavigation.BottomNavigationView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
 import dev.hotwire.navigation.activities.HotwireActivity
 import dev.hotwire.navigation.navigator.NavigatorConfiguration
 import dev.hotwire.navigation.navigator.NavigatorHost
@@ -47,6 +49,7 @@ class MainActivity : HotwireActivity() {
     // tab, so the top inset is applied natively here instead, mirroring
     // the bottom bar's clearance padding below.
     private var statusBarInsetPx = 0
+    private var fabBaseBottomMarginPx = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -56,8 +59,40 @@ class MainActivity : HotwireActivity() {
         findViewById<View>(R.id.main_nav_host).applyDefaultImeWindowInsets()
         configureBottomBar()
 
-        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { view, insets ->
-            statusBarInsetPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_nav)
+        val newMemoButton = findViewById<ImageButton>(R.id.fab_new_memo)
+        fabBaseBottomMarginPx = (newMemoButton.layoutParams as ViewGroup.MarginLayoutParams).bottomMargin
+
+        // Target SDK 35+ is edge-to-edge, so system navigation occupies app
+        // window. Keep app tab bar and center action fully above 3-button or
+        // gesture navigation instead of allowing system controls to overlay it.
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { _, insets ->
+            val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            val navigationBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
+            statusBarInsetPx = statusBars.top
+
+            bottomNav.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = navigationBars.bottom
+            }
+            // Material installs its own child inset listener and may append
+            // navigation inset as internal padding after parent listener runs.
+            // Clear that padding after dispatch; whole bar is already offset.
+            bottomNav.post {
+                bottomNav.setPadding(
+                    bottomNav.paddingLeft,
+                    bottomNav.paddingTop,
+                    bottomNav.paddingRight,
+                    0
+                )
+                bottomNav.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                    height = (64 * resources.displayMetrics.density).toInt()
+                    bottomMargin = navigationBars.bottom
+                }
+            }
+            newMemoButton.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                bottomMargin = fabBaseBottomMarginPx + navigationBars.bottom
+            }
+
             insets
         }
     }
@@ -78,7 +113,7 @@ class MainActivity : HotwireActivity() {
 
         val bottomNav = findViewById<BottomNavigationView>(R.id.bottom_nav)
         bottomNav.visibility = if (visible) View.VISIBLE else View.GONE
-        findViewById<FloatingActionButton>(R.id.fab_new_memo).visibility = if (visible) View.VISIBLE else View.GONE
+        findViewById<ImageButton>(R.id.fab_new_memo).visibility = if (visible) View.VISIBLE else View.GONE
 
         // Keep the selected tab in sync with whatever page is actually
         // showing, since taps on the web app's own links (not just the tab
@@ -124,7 +159,7 @@ class MainActivity : HotwireActivity() {
         findViewById<BottomNavigationView>(R.id.bottom_nav).setOnItemSelectedListener { item ->
             onTabSelected(item.itemId)
         }
-        findViewById<FloatingActionButton>(R.id.fab_new_memo).setOnClickListener {
+        findViewById<ImageButton>(R.id.fab_new_memo).setOnClickListener {
             navigator.route("${BuildConfig.ARYA_SERVER_URL}/memos/new")
         }
     }
