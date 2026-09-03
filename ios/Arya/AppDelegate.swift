@@ -24,6 +24,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             SyncComponent.self,
             PrivacyTransitionComponent.self
         ])
+
+        // See AryaWebViewController/ImmersivePaths - hides the native
+        // title bar on the Devise auth screens for a splash->login flow
+        // that reads as one continuous immersive screen.
+        Hotwire.config.defaultViewController = { url in
+            AryaWebViewController(url: url)
+        }
+
         return true
     }
 
