@@ -72,5 +72,29 @@ final class AryaTabBarController: HotwireTabBarController {
         let hidden = ImmersivePaths.matches(url)
         tabBar.isHidden = hidden
         newMemoButton.isHidden = hidden
+
+        if !hidden {
+            refreshTabsStuckOnAuthScreen()
+        }
+    }
+
+    /// Both tabs start their navigators immediately at launch (see `load`
+    /// above), so while signed out both land independently on
+    /// /users/sign_in. `Navigator.start()` only ever performs that initial
+    /// visit once (see HotwireNative's Navigator.swift) and reselecting a
+    /// tab doesn't refetch it - so after signing in on whichever tab is
+    /// visible, the *other* tab is still stuck showing its stale,
+    /// pre-login sign-in page. Once any tab renders past an auth screen
+    /// (i.e. this is called with `hidden == false`), force any other tab
+    /// still parked on an auth screen to reload now that the session
+    /// cookie is set.
+    private func refreshTabsStuckOnAuthScreen() {
+        for tab in [Self.memosTab, Self.settingsTab] {
+            guard let candidate = navigator(for: tab), candidate !== activeNavigator else { continue }
+            if let currentURL = candidate.session.topmostVisitable?.currentVisitableURL,
+               ImmersivePaths.matches(currentURL) {
+                candidate.reload()
+            }
+        }
     }
 }
