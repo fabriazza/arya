@@ -285,6 +285,14 @@ Devise.setup do |config|
   #   warden_config.default_strategies(scope: :user).unshift :some_external_strategy
   # end
 
+  # Suppresses the "you need to sign in" flash on a plain first-visit
+  # redirect (see app/lib/silent_unauthenticated_failure_app.rb) - the
+  # mobile shells' cold launch always hits the protected root while
+  # signed out, and that's not a user error worth a red banner.
+  config.warden do |manager|
+    manager.failure_app = SilentUnauthenticatedFailureApp
+  end
+
   # ==> Mountable engine configurations
   # When using Devise inside an engine, let's call it `MyEngine`, and this engine
   # is mountable, there are some extra configurations to be taken into account.
