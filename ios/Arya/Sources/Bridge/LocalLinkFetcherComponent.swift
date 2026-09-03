@@ -57,14 +57,15 @@ final class LocalLinkFetcherComponent: BridgeComponent {
             return
         }
 
-        Task.detached(priority: .userInitiated) { [weak self] in
+        // BridgeComponent is main-thread-bound. Keep component reference in a
+        // MainActor task; URLSession remains asynchronous and does not block UI.
+        // Capturing `self` in Task.detached then forwarding it through
+        // MainActor.run violates Swift 6's sendability rules.
+        Task { @MainActor [weak self] in
             let html = (try? await Self.fetchHTML(url: url)) ?? ""
             let title = LinkMetadataExtractor.extractTitle(from: html)
             let description = LinkMetadataExtractor.extractDescription(from: html)
-
-            await MainActor.run {
-                self?.reply(to: "fetch", with: LinkMetadataMessageData(title: title, description: description))
-            }
+            _ = try? await self?.reply(to: "fetch", with: LinkMetadataMessageData(title: title, description: description))
         }
     }
 
