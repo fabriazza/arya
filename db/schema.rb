@@ -73,8 +73,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_29_000000) do
     t.datetime "created_at", null: false
     t.integer "direction", null: false
     t.datetime "expires_at", null: false
-    t.datetime "finalized_at"
     t.string "finalization_digest"
+    t.datetime "finalized_at"
     t.uuid "memo_id", null: false
     t.string "token_digest", null: false
     t.datetime "updated_at", null: false
@@ -82,6 +82,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_29_000000) do
     t.bigint "user_id", null: false
     t.index ["finalization_digest"], name: "index_transfer_capabilities_on_finalization_digest", unique: true
     t.index ["memo_id", "direction", "expires_at"], name: "index_transfer_caps_scope_expiry"
+    t.index ["memo_id"], name: "index_transfer_capabilities_on_memo_id"
     t.index ["token_digest"], name: "index_transfer_capabilities_on_token_digest", unique: true
     t.index ["user_id"], name: "index_transfer_capabilities_on_user_id"
   end
