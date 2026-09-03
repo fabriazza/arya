@@ -50,7 +50,186 @@ body fieldset {
 }
 
 .memo-form-page {
-  padding-bottom: 7rem !important;
+  padding-bottom: calc(10rem + env(safe-area-inset-bottom)) !important;
+}
+
+.memo-form textarea,
+.memo-form input {
+  scroll-margin-bottom: calc(8rem + env(safe-area-inset-bottom));
+}
+
+.memo-form__submit {
+  padding-top: 0.5rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+
+.privacy-switch {
+  border: 1px solid var(--arya-input-border);
+  border-radius: 1rem;
+  padding: 0.75rem;
+}
+
+.privacy-switch legend,
+.capture-card__title {
+  color: var(--arya-input-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.privacy-switch legend {
+  padding: 0 0.3rem;
+}
+
+.privacy-switch__track {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.85rem;
+  background: rgba(100, 116, 139, 0.12);
+}
+
+.privacy-switch__option {
+  position: relative;
+  cursor: pointer;
+}
+
+.privacy-switch__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.privacy-switch__option span {
+  display: flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.7rem;
+  color: var(--arya-input-placeholder);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.privacy-switch__option input:checked + span {
+  color: var(--arya-input-text);
+  background: var(--arya-input-bg);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.12);
+}
+
+.privacy-switch__option input:focus-visible + span {
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.24);
+}
+
+.privacy-switch__hint {
+  margin-top: 0.6rem;
+  color: var(--arya-input-placeholder);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.capture-card {
+  padding: 0.85rem;
+  border: 1px solid var(--arya-input-border);
+  border-radius: 1rem;
+  background: rgba(100, 116, 139, 0.035);
+}
+
+.capture-card__title {
+  margin-bottom: 0.65rem;
+}
+
+.capture-action {
+  display: flex;
+  width: 100%;
+  min-height: 3rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px dashed var(--arya-input-border);
+  border-radius: 0.85rem;
+  background: var(--arya-input-bg);
+  color: var(--arya-input-text);
+  font-weight: 600;
+}
+
+.voice-recorder {
+  display: grid;
+  width: 100%;
+  min-height: 4.25rem;
+  grid-template-columns: 2.8rem 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--arya-input-border);
+  border-radius: 1rem;
+  background: var(--arya-input-bg);
+  color: var(--arya-input-text);
+}
+
+.voice-recorder__mic {
+  display: grid;
+  width: 2.8rem;
+  height: 2.8rem;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.14);
+  font-size: 1.25rem;
+}
+
+.voice-recorder__wave {
+  display: flex;
+  height: 1.7rem;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.voice-recorder__wave i {
+  width: 0.22rem;
+  height: 35%;
+  border-radius: 999px;
+  background: #94a3b8;
+}
+
+.voice-recorder__wave i:nth-child(2),
+.voice-recorder__wave i:nth-child(4) { height: 65%; }
+.voice-recorder__wave i:nth-child(3) { height: 100%; }
+
+.voice-recorder__label {
+  min-width: 5.5rem;
+  color: var(--arya-input-placeholder);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: right;
+}
+
+.voice-recorder.is-recording {
+  border-color: rgba(239, 68, 68, 0.65);
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12);
+}
+
+.voice-recorder.is-recording .voice-recorder__mic {
+  animation: recorder-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-recorder.is-recording .voice-recorder__wave i {
+  background: #ef4444;
+  animation: recorder-wave 0.8s ease-in-out infinite alternate;
+}
+
+.voice-recorder.is-recording .voice-recorder__wave i:nth-child(2) { animation-delay: -0.2s; }
+.voice-recorder.is-recording .voice-recorder__wave i:nth-child(3) { animation-delay: -0.4s; }
+.voice-recorder.is-recording .voice-recorder__wave i:nth-child(4) { animation-delay: -0.6s; }
+
+@keyframes recorder-pulse {
+  50% { transform: scale(0.9); background: rgba(239, 68, 68, 0.28); }
+}
+
+@keyframes recorder-wave {
+  to { height: 25%; }
 }
 
 .mobile-page > *,

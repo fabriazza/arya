@@ -15,14 +15,15 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 //   native -> web reply   { text }   (empty string if extraction found nothing)
 export default class extends BridgeComponent {
   static component = "document_picker"
-  static targets = ["pickButton", "status", "extractedText", "memoId"]
+  static targets = ["pickButton", "status", "extractedText", "memoId", "privacyRadio"]
 
   connect() {
     super.connect()
   }
 
   pick() {
-    if (!this.enabled) return
+    const isLocal = this.privacyRadioTargets.find((radio) => radio.checked)?.value === "local"
+    if (!this.enabled || !isLocal) return
 
     this.statusTarget.textContent = "Opening on-device document picker…"
     this.send("pick", { memoId: this.memoIdTarget.value }, (message) => {

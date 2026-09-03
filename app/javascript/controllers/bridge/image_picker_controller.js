@@ -22,14 +22,15 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 //   native -> web reply   { text, description }   (either may be "")
 export default class extends BridgeComponent {
   static component = "image_picker"
-  static targets = ["pickButton", "status", "extractedText", "extractedDescription", "memoId"]
+  static targets = ["pickButton", "status", "extractedText", "extractedDescription", "memoId", "privacyRadio"]
 
   connect() {
     super.connect()
   }
 
   pick() {
-    if (!this.enabled) return
+    const isLocal = this.privacyRadioTargets.find((radio) => radio.checked)?.value === "local"
+    if (!this.enabled || !isLocal) return
 
     this.statusTarget.textContent = "Opening on-device image picker…"
     this.send("pick", { memoId: this.memoIdTarget.value }, (message) => {

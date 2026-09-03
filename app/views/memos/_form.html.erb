@@ -1,23 +1,16 @@
 <%
-# Phase 4: memo id is generated up front (server-side here, simplest place
-# to do it) so on-device bridge components have a stable key for sandbox
-# file paths from their very first native write - see PLAN.md "Local
-# content & sequencing". Stable across a failed-validation re-render too.
+# Generate memo id before native captures so sandbox files have stable key.
 memo_id = memo.id.presence || SecureRandom.uuid
 %>
-<%= form_with model: memo, class: "space-y-4", data: {
-  controller: "recorder bridge--recorder bridge--local-categorizer bridge--image-picker bridge--document-picker bridge--local-link-fetcher local-privacy-guard",
+<%= form_with model: memo, class: "space-y-4 memo-form", data: {
+  controller: "memo-form capture recorder bridge--recorder bridge--local-categorizer bridge--image-picker bridge--document-picker bridge--local-link-fetcher local-privacy-guard",
   recorder_privacy_mode_value: memo.privacy_mode,
-  # Phase 5: lets bridge--sync's document-level turbo:submit-start/-end
-  # handlers recognize this specific form (vs. any other form on the
-  # page) without a fragile CSS selector - see PLAN.md "Offline-create
-  # fallback".
   arya_memo_create_form: "true",
   action: [
+    "submit->memo-form#submit",
     "bridge--recorder:transcribed->bridge--local-categorizer#organize",
     "bridge--image-picker:extracted->bridge--local-categorizer#organize",
-    "bridge--document-picker:extracted->bridge--local-categorizer#organize",
-    "bridge--local-link-fetcher:fetched->bridge--local-categorizer#organize"
+    "bridge--document-picker:extracted->bridge--local-categorizer#organize"
   ].join(" ")
 } do |f| %>
   <% if memo.errors.any? %>
@@ -37,185 +30,118 @@ memo_id = memo.id.presence || SecureRandom.uuid
     bridge__local_link_fetcher_target: "memoId"
   } %>
 
-  <fieldset class="border border-gray-200 dark:border-white/10 rounded p-3">
-    <legend class="font-medium px-1">Privacy mode</legend>
-    <div class="flex flex-col gap-2">
-      <label class="flex min-w-0 items-center gap-2 dark:text-gray-300">
+  <fieldset class="privacy-switch">
+    <legend>Privacy mode</legend>
+    <div class="privacy-switch__track">
+      <label class="privacy-switch__option">
         <%= f.radio_button :privacy_mode, "cloud", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
+          bridge__image_picker_target: "privacyRadio", bridge__document_picker_target: "privacyRadio",
+          capture_target: "privacyRadio", memo_form_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
-        Cloud (server transcribes &amp; organizes)
+        <span>☁️ Cloud</span>
       </label>
-      <label class="flex min-w-0 items-center gap-2 dark:text-gray-300">
+      <label class="privacy-switch__option">
         <%= f.radio_button :privacy_mode, "local", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
+          bridge__image_picker_target: "privacyRadio", bridge__document_picker_target: "privacyRadio",
+          capture_target: "privacyRadio", memo_form_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
-        Full Privacy (on-device only)
+        <span>🔒 Private</span>
       </label>
     </div>
+    <p class="privacy-switch__hint">Cloud uses secure server processing. Private keeps content and AI processing on device.</p>
   </fieldset>
 
-  <%
-  # Phase 6 decision 5: content_type is no longer a manual dropdown - all
-  # capture sections below are always shown, and content_type is computed
-  # (client-side here, re-verified/overridden server-side for cloud mode -
-  # see MemosController#inferred_content_type) from which sections
-  # actually have content. This hidden field is what bridge--local-
-  # categorizer#organize (re)writes just before the LLM call/on every
-  # organize - see local_categorizer_controller.js's computeContentType.
-  %>
   <%= f.hidden_field :content_type, data: { bridge__local_categorizer_target: "contentType" } %>
 
   <div>
-    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Voice capture</p>
-      <div class="flex gap-2 mb-2">
-        <button type="button" data-action="recorder#start bridge--recorder#start"
-          data-recorder-target="startButton" data-bridge--recorder-target="startButton"
-          class="px-3 py-2 bg-red-600 dark:bg-red-500 text-white rounded">Record</button>
-        <button type="button" data-action="recorder#stop bridge--recorder#stop"
-          data-recorder-target="stopButton" data-bridge--recorder-target="stopButton"
-          class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded" disabled>Stop</button>
-      </div>
-      <p data-recorder-target="status" data-bridge--recorder-target="status" class="text-sm text-gray-500 dark:text-gray-400">Idle</p>
-      <audio data-recorder-target="preview" controls class="w-full mt-2 hidden"></audio>
-      <!-- Cloud mode: populated with the recorded Blob before submit.
-           Local mode: disabled by local-privacy-guard - audio never leaves
-           the device; bridge--recorder captures it natively instead. -->
-      <input type="file" name="memo[audio]" data-recorder-target="fileInput"
-        data-local-privacy-guard-target="cloudOnlyField" class="hidden" accept="audio/*">
-      <!-- On-device transcript (local mode only). Deliberately no `name`
-           attribute - never submitted to the server, see Memo's
-           no_text_content_when_local validation. Feeds bridge--local-categorizer. -->
-      <input type="hidden" data-bridge--recorder-target="transcript"
-        data-bridge--local-categorizer-target="sourceText" data-content-type="voice">
-    </div>
-  </div>
-
-  <div>
-    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Image capture</p>
-      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
-        Cloud mode: upload below (server runs OCR + describes the image).
-        Full Privacy: use the on-device picker (native OCR + on-device
-        image classification, image never uploaded).
-      </p>
-      <input type="file" name="memo[images][]" multiple accept="image/*"
-        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2 dark:text-gray-300">
-      <button type="button" data-action="bridge--image-picker#pick" data-bridge--image-picker-target="pickButton"
-        class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Pick image (on-device)</button>
-    <p data-bridge--image-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
-      <!-- OCR text (literal) - joins the other sourceText fields. -->
-      <input type="hidden" data-bridge--image-picker-target="extractedText"
-        data-bridge--local-categorizer-target="sourceText" data-content-type="image">
-      <!-- Semantic description (what the image depicts, not what it says) -
-           deliberately kept OUT of sourceText/text_content (Phase 6
-           decision 7): it's a distinct field on the "categorize" bridge
-           message and lives in local SQLite's metadata column, never in
-           text_content. See local_categorizer_controller.js. -->
-      <input type="hidden" data-bridge--image-picker-target="extractedDescription"
-        data-bridge--local-categorizer-target="imageDescription">
-    </div>
-  </div>
-
-  <div>
-    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Document capture</p>
-      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
-        Cloud mode: upload below (server extracts text - PDF or DOCX). Full
-        Privacy: use the on-device picker (native text extraction, PDF
-        only, document never uploaded).
-      </p>
-      <input type="file" name="memo[documents][]" multiple
-        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2 dark:text-gray-300">
-      <button type="button" data-action="bridge--document-picker#pick" data-bridge--document-picker-target="pickButton"
-        class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Pick document (on-device)</button>
-      <p data-bridge--document-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
-      <input type="hidden" data-bridge--document-picker-target="extractedText"
-        data-bridge--local-categorizer-target="sourceText" data-content-type="document">
-    </div>
-  </div>
-
-  <div>
-    <div class="border border-gray-200 dark:border-white/10 rounded p-3" data-controller="repeatable-field">
-      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Links</p>
-      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
-        Cloud mode: server fetches the page's title/description. Full
-        Privacy: on-device fetch (native bridge, no browser CORS
-        restriction) - the URL itself stays on the device, only the
-        derived title/description feed on-device categorization.
-      </p>
-      <div data-repeatable-field-target="container">
-        <input type="url" name="memo[link_urls][]" placeholder="https://…"
-          class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
-          data-local-privacy-guard-target="cloudOnlyField"
-          data-bridge--local-link-fetcher-target="urlInput">
-      </div>
-      <template data-repeatable-field-target="template">
-        <input type="url" name="memo[link_urls][]" placeholder="https://…"
-          class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
-          data-local-privacy-guard-target="cloudOnlyField"
-          data-bridge--local-link-fetcher-target="urlInput">
-      </template>
-      <button type="button" data-action="repeatable-field#add" class="text-sm text-blue-700 dark:text-blue-400 mb-2">+ Add another URL</button>
-      <div>
-        <button type="button" data-action="bridge--local-link-fetcher#fetch"
-          class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Fetch link info (on-device)</button>
-        <p data-bridge--local-link-fetcher-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
-      </div>
-      <input type="hidden" data-bridge--local-link-fetcher-target="extractedText"
-        data-bridge--local-categorizer-target="sourceText" data-content-type="link">
-    </div>
-  </div>
-
-  <div>
-    <%= f.label :title, class: "block text-sm font-medium dark:text-gray-300" %>
+    <%= f.label :title, "Title (optional)", class: "block text-sm font-medium dark:text-gray-300" %>
     <%= f.text_field :title, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
       data: { bridge__local_categorizer_target: "titleField" } %>
   </div>
 
   <div>
-    <%= f.label :category, class: "block text-sm font-medium dark:text-gray-300" %>
-    <%= f.text_field :category, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
-      data: { bridge__local_categorizer_target: "categoryField" } %>
+    <%= f.label :text_content, "Text (optional)", class: "block text-sm font-medium dark:text-gray-300" %>
+    <%= f.text_area :text_content, rows: 5, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
+      data: { local_privacy_guard_target: "privateContentField", bridge__local_categorizer_target: "sourceText", content_type: "text" } %>
   </div>
 
-  <div>
-    <%= f.label :summary, class: "block text-sm font-medium dark:text-gray-300" %>
-    <%= f.text_area :summary, rows: 2, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
-      data: { bridge__local_categorizer_target: "summaryField" } %>
-  </div>
+  <section class="capture-card">
+    <p class="capture-card__title">Voice capture</p>
+    <button type="button" aria-label="Start voice recording" aria-pressed="false"
+      data-action="recorder#toggle bridge--recorder#toggle"
+      data-recorder-target="recordButton" data-bridge--recorder-target="recordButton"
+      class="voice-recorder">
+      <span class="voice-recorder__mic" aria-hidden="true">🎙</span>
+      <span class="voice-recorder__wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <span data-recorder-target="timer" data-bridge--recorder-target="timer" class="voice-recorder__label">Tap to record</span>
+    </button>
+    <p data-recorder-target="status" data-bridge--recorder-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-2">Ready</p>
+    <audio data-recorder-target="preview" controls class="w-full mt-2 hidden"></audio>
+    <input type="file" name="memo[audio]" data-recorder-target="fileInput"
+      data-local-privacy-guard-target="cloudOnlyField" class="hidden" accept="audio/*">
+    <input type="hidden" data-bridge--recorder-target="transcript"
+      data-bridge--local-categorizer-target="sourceText" data-content-type="voice">
+  </section>
 
-  <div>
-    <label class="block text-sm font-medium dark:text-gray-300">Tags</label>
-    <!-- Read-only preview only; actual memo[tags][] hidden inputs are
-         (re)built by bridge--local-categorizer#setTags into tagsContainer. -->
-    <input type="text" readonly class="border border-gray-300 dark:border-white/10 rounded p-2 w-full bg-gray-50 dark:bg-white/5 dark:text-white"
-      data-bridge--local-categorizer-target="tagsDisplay" placeholder="Filled in by on-device organization">
-    <div data-bridge--local-categorizer-target="tagsContainer"></div>
-  </div>
+  <section class="capture-card">
+    <p class="capture-card__title">Image capture</p>
+    <input type="file" name="memo[images][]" multiple accept="image/*" class="hidden"
+      data-capture-target="imageInput" data-local-privacy-guard-target="cloudOnlyField">
+    <button type="button" data-action="capture#pickImage bridge--image-picker#pick"
+      data-bridge--image-picker-target="pickButton" class="capture-action">
+      <span aria-hidden="true">🖼️</span> Add images
+    </button>
+    <p data-capture-target="imageStatus" data-bridge--image-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
+    <input type="hidden" data-bridge--image-picker-target="extractedText"
+      data-bridge--local-categorizer-target="sourceText" data-content-type="image">
+    <input type="hidden" data-bridge--image-picker-target="extractedDescription"
+      data-bridge--local-categorizer-target="imageDescription">
+  </section>
 
-  <div>
-    <button type="button" data-action="bridge--local-categorizer#organize"
-      data-bridge--local-categorizer-target="organizeButton"
-      class="px-3 py-2 bg-emerald-700 dark:bg-emerald-600 text-white rounded hover:bg-emerald-800 dark:hover:bg-emerald-500">Organize on-device</button>
-    <p data-bridge--local-categorizer-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
-  </div>
+  <section class="capture-card">
+    <p class="capture-card__title">Document capture</p>
+    <input type="file" name="memo[documents][]" multiple class="hidden"
+      data-capture-target="documentInput" data-local-privacy-guard-target="cloudOnlyField">
+    <button type="button" data-action="capture#pickDocument bridge--document-picker#pick"
+      data-bridge--document-picker-target="pickButton" class="capture-action">
+      <span aria-hidden="true">📄</span> Add documents
+    </button>
+    <p data-capture-target="documentStatus" data-bridge--document-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
+    <input type="hidden" data-bridge--document-picker-target="extractedText"
+      data-bridge--local-categorizer-target="sourceText" data-content-type="document">
+  </section>
 
-  <div>
-    <%= f.label :text_content, "Text", class: "block text-sm font-medium dark:text-gray-300" %>
-    <!-- Cloud mode: submitted as-is. Local mode: disabled by
-         local-privacy-guard (never submitted - Memo's
-         no_text_content_when_local validation also enforces this
-         server-side) but its value is still readable on-device as a
-         bridge--local-categorizer sourceText for typed text memos. -->
-    <%= f.text_area :text_content, rows: 4, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
-      data: { local_privacy_guard_target: "cloudOnlyField", bridge__local_categorizer_target: "sourceText", content_type: "text" } %>
-  </div>
+  <section class="capture-card" data-controller="repeatable-field">
+    <p class="capture-card__title">Links</p>
+    <div data-repeatable-field-target="container">
+      <input type="url" name="memo[link_urls][]" placeholder="https://…"
+        class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
+        data-local-privacy-guard-target="privateContentField"
+        data-bridge--local-link-fetcher-target="urlInput">
+    </div>
+    <template data-repeatable-field-target="template">
+      <input type="url" name="memo[link_urls][]" placeholder="https://…"
+        class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
+        data-local-privacy-guard-target="privateContentField"
+        data-bridge--local-link-fetcher-target="urlInput">
+    </template>
+    <button type="button" data-action="repeatable-field#add" class="text-sm text-blue-700 dark:text-blue-400">+ Add another URL</button>
+    <p data-bridge--local-link-fetcher-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
+    <input type="hidden" data-bridge--local-link-fetcher-target="extractedText"
+      data-bridge--local-categorizer-target="sourceText" data-content-type="link">
+  </section>
 
-  <div>
-    <%= f.submit class: "px-4 py-2 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow" %>
+  <%# AI-generated metadata stays hidden; cloud or on-device pipeline fills it. %>
+  <%= f.hidden_field :category, data: { bridge__local_categorizer_target: "categoryField" } %>
+  <%= f.hidden_field :summary, data: { bridge__local_categorizer_target: "summaryField" } %>
+  <div data-bridge--local-categorizer-target="tagsContainer"></div>
+  <p data-bridge--local-categorizer-target="status" class="text-sm text-gray-500 dark:text-gray-400"></p>
+
+  <div class="memo-form__submit">
+    <%= f.submit "Create memo", class: "w-full px-4 py-3 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow" %>
   </div>
 <% end %>

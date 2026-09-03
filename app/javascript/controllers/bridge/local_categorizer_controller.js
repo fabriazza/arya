@@ -29,10 +29,9 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // (re)builds hidden memo[tags][] inputs - it does NOT touch text_content:
 // per Memo's no_text_content_when_local validation, raw text must never be
 // submitted to the server for local-mode memos. The source text used here
-// only ever lives in unnamed (non-submitted) hidden fields or the visible
-// text_content textarea, which the local-mode branch of the form's submit
-// handling clears before submit (see recorder_controller.js's existing
-// privacy-mode branching pattern for the same idea applied to audio).
+// only ever lives in unnamed hidden fields or the visible text_content
+// textarea. local-privacy-guard removes that textarea's name in local mode,
+// keeping it editable while excluding it from FormData.
 //
 // Native counterpart: Phase 4 steps 3-11 (iOS `LocalCategorizerComponent.swift`,
 // Android `LocalCategorizerComponent.kt`). Protocol:
@@ -43,8 +42,8 @@ const LABELS = { voice: "Transcript", image: "Image OCR text", document: "Docume
 export default class extends BridgeComponent {
   static component = "local_categorizer"
   static targets = [
-    "organizeButton", "status", "titleField", "categoryField", "summaryField",
-    "tagsContainer", "tagsDisplay", "sourceText", "imageDescription", "contentType", "memoId"
+    "status", "titleField", "categoryField", "summaryField",
+    "tagsContainer", "sourceText", "imageDescription", "contentType", "memoId"
   ]
 
   connect() {
@@ -64,11 +63,14 @@ export default class extends BridgeComponent {
     const text = this.currentSourceText
     const imageDescription = this.imageDescriptionTarget?.value?.trim() || ""
     this.registerTypedText()
-    if (!this.enabled || (!text && !imageDescription)) return
+    if (!this.enabled || (!text && !imageDescription)) return Promise.resolve()
 
-    this.statusTarget.textContent = "Organizing on-device…"
-    this.send("categorize", { text, imageDescription }, (message) => {
-      this.applyCategorization(message.data ?? {})
+    this.statusTarget.textContent = "Organizing on device…"
+    return new Promise((resolve) => {
+      this.send("categorize", { text, imageDescription }, (message) => {
+        this.applyCategorization(message.data ?? {})
+        resolve()
+      })
     })
   }
 
@@ -119,12 +121,12 @@ export default class extends BridgeComponent {
   }
 
   applyCategorization({ title, category, tags, summary }) {
-    if (title) this.titleFieldTarget.value = title
+    if (title && !this.titleFieldTarget.value.trim()) this.titleFieldTarget.value = title
     if (category) this.categoryFieldTarget.value = category
     if (summary) this.summaryFieldTarget.value = summary
     this.setTags(Array.isArray(tags) ? tags : [])
 
-    this.statusTarget.textContent = "Organized on-device. Review and save."
+    this.statusTarget.textContent = "Organized on device. Creating memo…"
   }
 
   setTags(tags) {
@@ -136,6 +138,5 @@ export default class extends BridgeComponent {
       input.value = tag
       this.tagsContainerTarget.appendChild(input)
     })
-    this.tagsDisplayTarget.value = tags.join(", ")
   }
 }

@@ -1,24 +1,35 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Plain (non-bridge) Stimulus controller - connects in any browser, not
-// just inside a Hotwire Native shell. Structural, always-on guard
-// (independent of whether any bridge component is even present): while
-// "Full Privacy" is the selected privacy mode, disables every form field
-// that could otherwise carry raw sensitive content to the server
-// (text_content, the plain cloud-only image/document file inputs) -
-// disabled fields are simply never submitted, so there's no reliance on
-// submit-time ordering/races. This is belt-and-suspenders alongside
-// Memo's server-side `no_text_content_when_local` / `no_attachments_when_local`
-// validations (see PLAN.md Phase 4 "Gap found, needs fixing this phase").
+// Private fields stay interactive but lose their names, so raw text/URLs
+// never enter FormData. File controls are disabled because native pickers
+// own private image/document/audio capture.
 export default class extends Controller {
-  static targets = ["privacyRadio", "cloudOnlyField"]
+  static targets = ["privacyRadio", "cloudOnlyField", "privateContentField"]
 
   connect() {
     this.sync()
   }
 
+  privateContentFieldTargetConnected(field) {
+    this.syncPrivateField(field, this.isLocalMode)
+  }
+
   sync() {
-    const isLocal = this.privacyRadioTargets.find((radio) => radio.checked)?.value === "local"
+    const isLocal = this.isLocalMode
     this.cloudOnlyFieldTargets.forEach((field) => { field.disabled = isLocal })
+    this.privateContentFieldTargets.forEach((field) => this.syncPrivateField(field, isLocal))
+  }
+
+  syncPrivateField(field, isLocal) {
+    if (!field.dataset.cloudFieldName && field.name) field.dataset.cloudFieldName = field.name
+    if (isLocal) {
+      field.removeAttribute("name")
+    } else if (field.dataset.cloudFieldName) {
+      field.name = field.dataset.cloudFieldName
+    }
+  }
+
+  get isLocalMode() {
+    return this.privacyRadioTargets.find((radio) => radio.checked)?.value === "local"
   }
 }

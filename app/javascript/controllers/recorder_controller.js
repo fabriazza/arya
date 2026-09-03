@@ -1,27 +1,28 @@
 import { Controller } from "@hotwired/stimulus"
 
-// Wraps the browser MediaRecorder API to capture a voice memo.
-//
-// - Cloud mode (privacyModeValue == "cloud"): on stop, the recorded Blob is
-//   placed into the hidden file input so it's uploaded to the server as
-//   part of the normal multipart form submit (see MemosController#create).
-// - Local/"Full Privacy" mode (privacyModeValue == "local"): recording still
-//   works in-browser for demo purposes, but the Blob is intentionally *not*
-//   attached to the form — per spec section 3, raw audio must never leave
-//   the device. Real on-device persistence (native filesystem write) is a
-//   Hotwire Native bridge, implemented in Phase 4/5, not here.
+// Browser MediaRecorder path for Cloud mode. One tap starts; next tap stops.
 export default class extends Controller {
-  static targets = ["startButton", "stopButton", "status", "preview", "fileInput", "privacyRadio"]
+  static targets = ["recordButton", "timer", "status", "preview", "fileInput", "privacyRadio"]
   static values = { privacyMode: String }
 
   connect() {
     this.chunks = []
     this.mediaRecorder = null
+    this.elapsed = 0
+  }
+
+  disconnect() {
+    this.stopTimer()
+    this.mediaRecorder?.stream?.getTracks().forEach((track) => track.stop())
   }
 
   get privacyMode() {
-    const checked = this.privacyRadioTargets.find((r) => r.checked)
-    return checked ? checked.value : this.privacyModeValue
+    return this.privacyRadioTargets.find((radio) => radio.checked)?.value || this.privacyModeValue
+  }
+
+  toggle() {
+    if (this.privacyMode !== "cloud") return
+    this.mediaRecorder?.state === "recording" ? this.stop() : this.start()
   }
 
   async start() {
@@ -34,51 +35,59 @@ export default class extends Controller {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       this.chunks = []
       this.mediaRecorder = new MediaRecorder(stream)
-
       this.mediaRecorder.addEventListener("dataavailable", (event) => {
         if (event.data.size > 0) this.chunks.push(event.data)
       })
-
       this.mediaRecorder.addEventListener("stop", () => {
         stream.getTracks().forEach((track) => track.stop())
         this.handleRecordingStopped()
       })
-
       this.mediaRecorder.start()
-      this.startButtonTarget.disabled = true
-      this.stopButtonTarget.disabled = false
-      this.statusTarget.textContent = "Recording…"
+      this.setRecording(true)
+      this.statusTarget.textContent = "Recording… Tap again to finish."
     } catch (error) {
       this.statusTarget.textContent = `Microphone access denied or unavailable: ${error.message}`
     }
   }
 
   stop() {
-    if (this.mediaRecorder && this.mediaRecorder.state !== "inactive") {
-      this.mediaRecorder.stop()
+    if (this.mediaRecorder?.state === "recording") this.mediaRecorder.stop()
+    this.setRecording(false)
+  }
+
+  setRecording(recording) {
+    this.recordButtonTarget.classList.toggle("is-recording", recording)
+    this.recordButtonTarget.setAttribute("aria-pressed", String(recording))
+    this.recordButtonTarget.setAttribute("aria-label", recording ? "Stop voice recording" : "Start voice recording")
+    if (recording) {
+      this.elapsed = 0
+      this.renderTimer()
+      this.timerId = window.setInterval(() => { this.elapsed += 1; this.renderTimer() }, 1000)
+    } else {
+      this.stopTimer()
+      this.timerTarget.textContent = "Tap to record"
     }
-    this.startButtonTarget.disabled = false
-    this.stopButtonTarget.disabled = true
+  }
+
+  renderTimer() {
+    const minutes = String(Math.floor(this.elapsed / 60)).padStart(2, "0")
+    const seconds = String(this.elapsed % 60).padStart(2, "0")
+    this.timerTarget.textContent = `${minutes}:${seconds}`
+  }
+
+  stopTimer() {
+    if (this.timerId) window.clearInterval(this.timerId)
+    this.timerId = null
   }
 
   handleRecordingStopped() {
     const blob = new Blob(this.chunks, { type: "audio/webm" })
-    const url = URL.createObjectURL(blob)
-    this.previewTarget.src = url
+    this.previewTarget.src = URL.createObjectURL(blob)
     this.previewTarget.classList.remove("hidden")
-
-    if (this.privacyMode === "cloud") {
-      const file = new File([blob], "memo.webm", { type: "audio/webm" })
-      const dataTransfer = new DataTransfer()
-      dataTransfer.items.add(file)
-      this.fileInputTarget.files = dataTransfer.files
-      this.statusTarget.textContent = "Recorded. Will upload to the cloud on save."
-    } else {
-      // Stub: local/"Full Privacy" mode has no server upload path yet.
-      this.fileInputTarget.value = ""
-      this.statusTarget.textContent =
-        "Recorded (Full Privacy mode). On-device save isn't implemented yet " +
-        "outside the native app (see Phase 4/5) — only metadata will be saved for now."
-    }
+    const file = new File([blob], "memo.webm", { type: "audio/webm" })
+    const dataTransfer = new DataTransfer()
+    dataTransfer.items.add(file)
+    this.fileInputTarget.files = dataTransfer.files
+    this.statusTarget.textContent = "Voice recording ready."
   }
 }

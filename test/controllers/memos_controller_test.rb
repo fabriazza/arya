@@ -16,10 +16,20 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
-  test "new renders the form (bridge components + hidden id field wired)" do
+  test "new renders streamlined capture form" do
     sign_in @user
     get new_memo_url
+
     assert_response :success
+    assert_select "fieldset.privacy-switch input[type=radio]", count: 2
+    assert_select "button.capture-action", count: 2
+    assert_select "button.capture-action", text: /Add images/, count: 1
+    assert_select "button.capture-action", text: /Add documents/, count: 1
+    assert_select "button.voice-recorder", count: 1
+    assert_select "button", text: /Fetch link info/, count: 0
+    assert_select "label", text: /Category|Summary|Tags/, count: 0
+    assert_select "textarea[name='memo[text_content]']:not([disabled])", count: 1
+    assert_select "input[type=submit][value='Create memo']", count: 1
   end
 
   test "invalid create re-renders new with errors" do
