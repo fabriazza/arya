@@ -1,1 +1,8 @@
 @import "tailwindcss";
+
+/* Class-based dark mode (Device/Light/Dark setting - see
+   app/views/settings) rather than Tailwind v4's default media-query
+   strategy, since "device" still needs to resolve via JS (see
+   app/views/shared/_theme_script.html.erb) and "light"/"dark" must be
+   forceable regardless of the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));

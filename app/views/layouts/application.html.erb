@@ -1,8 +1,10 @@
 <!DOCTYPE html>
-<html>
+<html data-theme-preference="<%= theme_preference %>">
   <head>
+    <%= render "shared/theme_script" %>
+
     <title><%= content_for(:title) || "Arya" %></title>
-    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="application-name" content="Arya">
     <meta name="mobile-web-app-capable" content="yes">
@@ -23,7 +25,7 @@
     <%= javascript_importmap_tags %>
   </head>
 
-  <body data-controller="bridge--sync" data-action="turbo:submit-start@document->bridge--sync#handleSubmitStart turbo:submit-end@document->bridge--sync#handleSubmitEnd">
+  <body class="bg-gray-50 dark:bg-[#0a0e1a] dark:text-white pt-[env(safe-area-inset-top)]" data-controller="bridge--sync" data-action="turbo:submit-start@document->bridge--sync#handleSubmitStart turbo:submit-end@document->bridge--sync#handleSubmitEnd">
     <p class="notice"><%= notice %></p>
     <p class="alert"><%= alert %></p>
     <%= yield %>

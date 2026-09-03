@@ -1,0 +1,26 @@
+<%# No-flash theme init - must run before the stylesheet paints, so this
+    partial is rendered as the very first thing in <head> in every layout
+    (see layouts/application.html.erb and layouts/devise.html.erb). Reads
+    the server-rendered preference (device/light/dark - see
+    ApplicationController#theme_preference and app/views/settings), and
+    for "device" resolves the OS/browser's prefers-color-scheme. Also
+    keeps it live-updated if the OS theme changes while "device" mode is
+    active. Tailwind's dark: variant is class-based (@custom-variant dark
+    in app/assets/tailwind/application.css), so all this needs to do is
+    toggle `.dark` on <html>. %>
+<script>
+  (function () {
+    var preference = document.documentElement.dataset.themePreference;
+    var media = window.matchMedia("(prefers-color-scheme: dark)");
+
+    function apply() {
+      var dark = preference === "dark" || (preference === "device" && media.matches);
+      document.documentElement.classList.toggle("dark", dark);
+    }
+
+    apply();
+    media.addEventListener("change", function () {
+      if (preference === "device") apply();
+    });
+  })();
+</script>

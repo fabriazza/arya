@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_08_29_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_09_03_092715) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -82,7 +82,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_29_000000) do
     t.bigint "user_id", null: false
     t.index ["finalization_digest"], name: "index_transfer_capabilities_on_finalization_digest", unique: true
     t.index ["memo_id", "direction", "expires_at"], name: "index_transfer_caps_scope_expiry"
-    t.index ["memo_id"], name: "index_transfer_capabilities_on_memo_id"
     t.index ["token_digest"], name: "index_transfer_capabilities_on_token_digest", unique: true
     t.index ["user_id"], name: "index_transfer_capabilities_on_user_id"
   end
@@ -94,6 +93,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_08_29_000000) do
     t.datetime "remember_created_at"
     t.datetime "reset_password_sent_at"
     t.string "reset_password_token"
+    t.string "theme_preference", default: "device", null: false
     t.datetime "updated_at", null: false
     t.index ["email"], name: "index_users_on_email", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
