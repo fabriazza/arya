@@ -1,0 +1,13 @@
+{
+  "settings": {},
+  "rules": [
+    {
+      "patterns": [
+        "^/.*$"
+      ],
+      "properties": {
+        "uri": "arya://fragment/web"
+      }
+    }
+  ]
+}

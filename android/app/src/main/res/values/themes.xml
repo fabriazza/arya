@@ -1,3 +1,26 @@
 <resources>
-    <style name="Theme.Arya" parent="Theme.AppCompat.DayNight.NoActionBar" />
+    <!-- windowBackground matches the splash's gradient so the transition
+         out of the splash screen (see Theme.Arya.Splash below) into the
+         WebView's first paint stays a continuous gradient rather than
+         flashing to a flat color in between. -->
+    <style name="Theme.Arya" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash_gradient_background</item>
+    </style>
+
+    <!-- Splash screen shown while the process/Activity spins up and the
+         WebView loads the first page - see MainActivity.onCreate's
+         installSplashScreen() call. Falls back to Theme.Arya once the
+         splash condition (WebView content ready) is cleared.
+         windowSplashScreenBackground must be a *solid* color on API 31+
+         (a real platform restriction of the SplashScreen API - no
+         gradient possible there); windowBackground below gives a true
+         gradient on API <31, where core-splashscreen draws the icon
+         directly over the activity theme's background instead of using
+         the platform SplashScreen API. -->
+    <style name="Theme.Arya.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/dark_navy</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/logo_mark</item>
+        <item name="android:windowBackground">@drawable/splash_gradient_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Arya</item>
+    </style>
 </resources>

@@ -1,9 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.fragment.app.FragmentContainerView
+<androidx.coordinatorlayout.widget.CoordinatorLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/main_nav_host"
-    android:name="dev.hotwire.navigation.navigator.NavigatorHost"
+    android:id="@+id/root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    app:defaultNavHost="false" />
+    android:layout_height="match_parent">
+
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/main_nav_host"
+        android:name="dev.hotwire.navigation.navigator.NavigatorHost"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        app:defaultNavHost="false" />
+
+    <!-- Bottom tab bar - see MainActivity#configureBottomBar. Hidden on the
+         Devise auth screens (see MainActivity#updateBottomBarVisibility).
+         "Memos" is the navigation icon (start), "Settings" a menu item
+         (end); the round "+" FAB (center cutout) always creates a new
+         memo on the currently active screen's navigator, rather than
+         being a third persistent tab - see PLAN.md-equivalent note in
+         MainActivity. -->
+    <com.google.android.material.bottomappbar.BottomAppBar
+        android:id="@+id/bottom_app_bar"
+        style="@style/Widget.MaterialComponents.BottomAppBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:visibility="gone"
+        android:backgroundTint="@color/bottom_bar_surface"
+        app:fabAlignmentMode="center"
+        app:fabCradleMargin="8dp"
+        app:navigationIcon="@drawable/ic_memos"
+        app:menu="@menu/bottom_bar_menu" />
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_new_memo"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:visibility="gone"
+        android:contentDescription="New memo"
+        app:srcCompat="@drawable/fab_gradient_plus"
+        app:maxImageSize="56dp"
+        app:backgroundTint="@android:color/transparent"
+        app:elevation="6dp"
+        app:layout_anchor="@id/bottom_app_bar" />
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

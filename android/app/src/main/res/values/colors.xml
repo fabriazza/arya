@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand color - Tailwind blue-600, matches the web login card's logo
+         tile (app/views/devise/shared/_logo.html.erb). Keep in sync if the
+         brand color changes. -->
+    <color name="brand_blue">#2563EB</color>
+
+    <!-- Gradient stops used for primary CTAs (web buttons, this FAB) - see
+         app/assets/tailwind/application.css's gradient button classes
+         (from-blue-400 via-emerald-400 to-cyan-300), pulled from
+         ../arya-landing's SignupForm.tsx. -->
+    <color name="gradient_blue">#60A5FA</color>
+    <color name="gradient_emerald">#34D399</color>
+    <color name="gradient_cyan">#67E8F9</color>
+
+    <!-- Very dark blue (not pure black) - matches the web app's dark mode
+         background (app/views/layouts/application.html.erb's
+         dark:bg-[#0a0e1a]) and the launch screen gradient. -->
+    <color name="dark_navy">#0A0E1A</color>
+    <color name="dark_navy_deep">#050810</color>
+
+    <!-- Bottom tab bar - always dark regardless of the web app's own
+         Light/Dark/Device setting (see app/views/settings), matching the
+         permanently-dark arya-landing aesthetic for native chrome. -->
+    <color name="bottom_bar_surface">@color/dark_navy</color>
+</resources>

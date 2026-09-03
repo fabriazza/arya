@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soundwave mark scaled/centered for an adaptive icon's 108x108 canvas
+     (kept within the ~66dp safe zone so it isn't clipped by the
+     circle/squircle/rounded-square masks). Same glyph as
+     app/views/devise/shared/_logo.html.erb and drawable/logo_mark.xml. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55"
+        android:pathData="M31.5,49 h6 v10 h-6 z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M41.5,39 h6 v30 h-6 z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M51.5,30.25 h6 v47.5 h-6 z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M61.5,39 h6 v30 h-6 z" />
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.55"
+        android:pathData="M71.5,49 h6 v10 h-6 z" />
+</vector>

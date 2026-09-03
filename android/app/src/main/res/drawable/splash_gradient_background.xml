@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Splash/launch background - cool dark radial (non-linear) gradient,
+     matching the web app's dark navy theme
+     (app/views/layouts/application.html.erb's dark:bg-[#0a0e1a]).
+     Used as Theme.Arya.Splash's windowBackground (real gradient on API
+     <31, where core-splashscreen draws the icon directly over the
+     activity's theme background) and as MainActivity's root window
+     background so the reveal-after-splash transition stays a gradient
+     rather than cutting to a flat color. API 31+'s real SplashScreen
+     system only supports a *solid* windowSplashScreenBackground (see
+     themes.xml) - a platform restriction, not something we can work
+     around there. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="380dp"
+        android:centerX="0.5"
+        android:centerY="0.42"
+        android:startColor="#132140"
+        android:centerColor="@color/dark_navy"
+        android:endColor="@color/dark_navy_deep" />
+</shape>

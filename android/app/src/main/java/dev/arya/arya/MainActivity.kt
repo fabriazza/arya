@@ -1,26 +1,65 @@
 package dev.arya.arya
 
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.google.android.material.bottomappbar.BottomAppBar
+import com.google.android.material.floatingactionbutton.FloatingActionButton
 import dev.hotwire.navigation.activities.HotwireActivity
 import dev.hotwire.navigation.navigator.NavigatorConfiguration
+import dev.hotwire.navigation.navigator.NavigatorHost
 import dev.hotwire.navigation.util.applyDefaultImeWindowInsets
 
 // Thin Hotwire Native shell - see PLAN.md Phase 4 "Two new native shell
 // projects". All product logic (Memo model, views, controllers, background
 // jobs) lives in the Rails app; this project only exists to host a
-// WebView via Hotwire Native's Navigator and register the Phase 4 bridge
-// components (native STT/LLM/OCR/document-extraction), each of which only
-// acts for `privacy_mode: local` memos - see
-// app/javascript/controllers/bridge/*.js on the Rails side for the
-// matching web halves and the wire protocol each component speaks.
+// WebView via Hotwire Native's Navigator, register the Phase 4 bridge
+// components, and provide the native bottom tab bar (Memos / New memo /
+// Settings) - see app/javascript/controllers/bridge/*.js on the Rails
+// side for the matching web halves and the wire protocol each bridge
+// component speaks.
 class MainActivity : HotwireActivity() {
+    private val navigator get() =
+        (supportFragmentManager.findFragmentById(R.id.main_nav_host) as NavigatorHost).navigator
+
+    // Devise auth screens (login/signup/forgot password/etc.) - matches
+    // app/assets/tailwind/application.css's dark: story and the Rails-side
+    // path checks. The bottom bar makes no sense there (nothing to
+    // navigate to before signing in), and per design the status bar is
+    // allowed to overlap the (purely decorative) top margin there too -
+    // only non-auth screens get the top inset padding below.
+    private val authPathPatterns = listOf(
+        Regex("^/users/sign_in$"),
+        Regex("^/users/sign_up$"),
+        Regex("^/users/password(/|$)"),
+        Regex("^/users/confirmation(/|$)"),
+        Regex("^/users/unlock(/|$)")
+    )
+
+    // Captured once from the real system inset (see onCreate) rather than
+    // a hardcoded guess - status bar height varies by device/notch.
+    // CSS env(safe-area-inset-top) does *not* reliably reach content
+    // rendered inside this WebView the way it would in a normal browser
+    // tab, so the top inset is applied natively here instead, mirroring
+    // the bottom bar's clearance padding below.
+    private var statusBarInsetPx = 0
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         findViewById<View>(R.id.main_nav_host).applyDefaultImeWindowInsets()
+        configureBottomBar()
+
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root)) { view, insets ->
+            statusBarInsetPx = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            insets
+        }
     }
 
     override fun navigatorConfigurations() = listOf(
@@ -30,4 +69,52 @@ class MainActivity : HotwireActivity() {
             navigatorHostId = R.id.main_nav_host
         )
     )
+
+    /** Called by AryaWebFragment on every page as it starts. */
+    fun updateBottomBarVisibility(location: String) {
+        val path = runCatching { Uri.parse(location).path.orEmpty() }.getOrDefault("")
+        val isAuthPath = authPathPatterns.any { it.containsMatchIn(path) }
+        val visible = !isAuthPath
+
+        findViewById<BottomAppBar>(R.id.bottom_app_bar).visibility = if (visible) View.VISIBLE else View.GONE
+        findViewById<FloatingActionButton>(R.id.fab_new_memo).visibility = if (visible) View.VISIBLE else View.GONE
+
+        // The bar floats on top of the WebView (CoordinatorLayout, both
+        // full-size siblings) rather than pushing it up via normal layout
+        // flow, so its own content would otherwise render underneath the
+        // opaque bar - pad the bottom of the page instead. Same idea for
+        // the top: edge-to-edge means content starts at y=0 under the
+        // status bar unless we pad for it (see statusBarInsetPx above).
+        val bottomInsetPx = if (visible) {
+            // BottomAppBar's own height (56dp) plus extra clearance for the
+            // center FAB, which floats above the bar's top edge.
+            (84 * resources.displayMetrics.density).toInt()
+        } else {
+            0
+        }
+        val topInsetPx = if (isAuthPath) 0 else statusBarInsetPx
+
+        val webHost = findViewById<View>(R.id.main_nav_host)
+        webHost.setPadding(webHost.paddingLeft, topInsetPx, webHost.paddingRight, bottomInsetPx)
+    }
+
+    private fun configureBottomBar() {
+        val bottomBar = findViewById<BottomAppBar>(R.id.bottom_app_bar)
+        val fab = findViewById<FloatingActionButton>(R.id.fab_new_memo)
+
+        bottomBar.setNavigationOnClickListener {
+            navigator.route(BuildConfig.ARYA_SERVER_URL)
+        }
+        bottomBar.setOnMenuItemClickListener { item ->
+            if (item.itemId == R.id.menu_settings) {
+                navigator.route("${BuildConfig.ARYA_SERVER_URL}/settings")
+                true
+            } else {
+                false
+            }
+        }
+        fab.setOnClickListener {
+            navigator.route("${BuildConfig.ARYA_SERVER_URL}/memos/new")
+        }
+    }
 }

@@ -4,7 +4,11 @@ import android.app.Application
 import dev.hotwire.core.bridge.BridgeComponentFactory
 import dev.hotwire.core.bridge.KotlinXJsonConverter
 import dev.hotwire.core.config.Hotwire
+import dev.hotwire.core.turbo.config.PathConfiguration
 import dev.hotwire.navigation.config.registerBridgeComponents
+import dev.hotwire.navigation.config.registerFragmentDestinations
+import dev.hotwire.navigation.config.defaultFragmentDestination
+import dev.hotwire.navigation.fragments.HotwireWebBottomSheetFragment
 import dev.arya.arya.bridge.DocumentPickerComponent
 import dev.arya.arya.bridge.ImagePickerComponent
 import dev.arya.arya.bridge.LocalCategorizerComponent
@@ -40,6 +44,20 @@ class AryaApplication : Application() {
             BridgeComponentFactory("local_link_fetcher", ::LocalLinkFetcherComponent),
             BridgeComponentFactory("sync", ::SyncComponent),
             BridgeComponentFactory("privacy_transition", ::PrivacyTransitionComponent)
+        )
+
+        // See AryaWebFragment - hides the native title bar on every
+        // screen; navigation is entirely through MainActivity's bottom
+        // tab bar instead.
+        Hotwire.registerFragmentDestinations(
+            AryaWebFragment::class,
+            HotwireWebBottomSheetFragment::class
+        )
+        Hotwire.defaultFragmentDestination = AryaWebFragment::class
+        Hotwire.config.pathConfiguration.load(
+            this,
+            PathConfiguration.Location(assetFilePath = "json/path_configuration.json"),
+            PathConfiguration.LoaderOptions()
         )
     }
 }
