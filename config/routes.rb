@@ -1,5 +1,6 @@
 Rails.application.routes.draw do
-  devise_for :users
+  devise_for :users, controllers: { registrations: "registrations" }
+  resource :settings, only: %i[show update]
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
   resources :memos, only: %i[index show new create edit update] do
