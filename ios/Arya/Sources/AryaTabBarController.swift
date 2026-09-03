@@ -28,11 +28,18 @@ final class AryaTabBarController: HotwireTabBarController {
     )
 
     private lazy var newMemoButton: UIButton = {
-        var config = UIButton.Configuration.plain()
-        config.image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .bold))
-        config.baseForegroundColor = .black
-
-        let button = GradientButton(configuration: config)
+        // Deliberately *not* UIButton.Configuration here - configuration-
+        // based images are known to sometimes not paint on first layout for
+        // custom UIButton subclasses until a later state/config update
+        // fires, which reads as "the + is missing" on a button that's
+        // otherwise visible (its gradient background is drawn directly in
+        // GradientButton.layoutSubviews, unrelated to Configuration). Plain
+        // setImage(_:for:) always renders immediately.
+        let button = GradientButton(frame: .zero)
+        let image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .bold))?
+            .withTintColor(.black, renderingMode: .alwaysOriginal)
+        button.setImage(image, for: .normal)
+        button.imageView?.contentMode = .center
         button.translatesAutoresizingMaskIntoConstraints = false
         button.layer.shadowColor = UIColor.black.cgColor
         button.layer.shadowOpacity = 0.25
