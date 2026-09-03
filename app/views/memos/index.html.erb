@@ -2,16 +2,19 @@
 
 <div class="max-w-2xl mx-auto p-4">
   <div class="flex items-center justify-between mb-4">
-    <h1 class="text-2xl font-bold">Memos</h1>
-    <%= link_to "New memo", new_memo_path, class: "px-3 py-2 bg-blue-600 text-white rounded" %>
+    <h1 class="text-2xl font-bold dark:text-white">Memos</h1>
+    <div class="flex items-center gap-2">
+      <%= link_to "Settings", settings_path, class: "px-3 py-2 text-sm text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white" %>
+      <%= link_to "New memo", new_memo_path, class: "px-3 py-2 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow" %>
+    </div>
   </div>
 
   <div data-controller="privacy-bulk">
     <% if hotwire_native_app? %>
       <div class="mb-3 flex gap-2">
-        <button type="button" data-action="privacy-bulk#convert" data-direction="to_cloud" class="text-sm text-blue-700">Selected to Cloud</button>
-        <button type="button" data-action="privacy-bulk#convert" data-direction="to_local" class="text-sm text-blue-700">Selected to Full Privacy</button>
-        <span data-privacy-bulk-target="status" class="text-sm text-gray-500"></span>
+        <button type="button" data-action="privacy-bulk#convert" data-direction="to_cloud" class="text-sm text-blue-700 dark:text-blue-400">Selected to Cloud</button>
+        <button type="button" data-action="privacy-bulk#convert" data-direction="to_local" class="text-sm text-blue-700 dark:text-blue-400">Selected to Full Privacy</button>
+        <span data-privacy-bulk-target="status" class="text-sm text-gray-500 dark:text-gray-400"></span>
       </div>
     <% end %>
     <div id="memos" class="space-y-2">

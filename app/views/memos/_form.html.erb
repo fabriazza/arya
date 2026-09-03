@@ -21,7 +21,7 @@ memo_id = memo.id.presence || SecureRandom.uuid
   ].join(" ")
 } do |f| %>
   <% if memo.errors.any? %>
-    <div class="bg-red-50 text-red-700 p-3 rounded">
+    <div class="bg-red-50 dark:bg-red-500/10 text-red-700 dark:text-red-400 p-3 rounded">
       <h2 class="font-semibold"><%= pluralize(memo.errors.count, "error") %> prohibited this memo from being saved:</h2>
       <ul class="list-disc list-inside">
         <% memo.errors.each do |error| %>
@@ -37,17 +37,17 @@ memo_id = memo.id.presence || SecureRandom.uuid
     bridge__local_link_fetcher_target: "memoId"
   } %>
 
-  <fieldset class="border rounded p-3">
+  <fieldset class="border border-gray-200 dark:border-white/10 rounded p-3">
     <legend class="font-medium px-1">Privacy mode</legend>
     <div class="flex gap-4">
-      <label class="flex items-center gap-2">
+      <label class="flex items-center gap-2 dark:text-gray-300">
         <%= f.radio_button :privacy_mode, "cloud", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
         Cloud (server transcribes &amp; organizes)
       </label>
-      <label class="flex items-center gap-2">
+      <label class="flex items-center gap-2 dark:text-gray-300">
         <%= f.radio_button :privacy_mode, "local", data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
@@ -69,17 +69,17 @@ memo_id = memo.id.presence || SecureRandom.uuid
   <%= f.hidden_field :content_type, data: { bridge__local_categorizer_target: "contentType" } %>
 
   <div>
-    <div class="border rounded p-3">
-      <p class="text-sm text-gray-500 mb-2">Voice capture</p>
+    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Voice capture</p>
       <div class="flex gap-2 mb-2">
         <button type="button" data-action="recorder#start bridge--recorder#start"
           data-recorder-target="startButton" data-bridge--recorder-target="startButton"
-          class="px-3 py-2 bg-red-600 text-white rounded">Record</button>
+          class="px-3 py-2 bg-red-600 dark:bg-red-500 text-white rounded">Record</button>
         <button type="button" data-action="recorder#stop bridge--recorder#stop"
           data-recorder-target="stopButton" data-bridge--recorder-target="stopButton"
-          class="px-3 py-2 bg-gray-600 text-white rounded" disabled>Stop</button>
+          class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded" disabled>Stop</button>
       </div>
-      <p data-recorder-target="status" data-bridge--recorder-target="status" class="text-sm text-gray-500">Idle</p>
+      <p data-recorder-target="status" data-bridge--recorder-target="status" class="text-sm text-gray-500 dark:text-gray-400">Idle</p>
       <audio data-recorder-target="preview" controls class="w-full mt-2 hidden"></audio>
       <!-- Cloud mode: populated with the recorded Blob before submit.
            Local mode: disabled by local-privacy-guard - audio never leaves
@@ -95,18 +95,18 @@ memo_id = memo.id.presence || SecureRandom.uuid
   </div>
 
   <div>
-    <div class="border rounded p-3">
-      <p class="text-sm text-gray-500 mb-2">Image capture</p>
-      <p class="text-xs text-gray-400 mb-2">
+    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Image capture</p>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
         Cloud mode: upload below (server runs OCR + describes the image).
         Full Privacy: use the on-device picker (native OCR + on-device
         image classification, image never uploaded).
       </p>
       <input type="file" name="memo[images][]" multiple accept="image/*"
-        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2">
+        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2 dark:text-gray-300">
       <button type="button" data-action="bridge--image-picker#pick" data-bridge--image-picker-target="pickButton"
-        class="px-3 py-2 bg-gray-600 text-white rounded">Pick image (on-device)</button>
-      <p data-bridge--image-picker-target="status" class="text-sm text-gray-500 mt-1"></p>
+        class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Pick image (on-device)</button>
+    <p data-bridge--image-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
       <!-- OCR text (literal) - joins the other sourceText fields. -->
       <input type="hidden" data-bridge--image-picker-target="extractedText"
         data-bridge--local-categorizer-target="sourceText" data-content-type="image">
@@ -121,27 +121,27 @@ memo_id = memo.id.presence || SecureRandom.uuid
   </div>
 
   <div>
-    <div class="border rounded p-3">
-      <p class="text-sm text-gray-500 mb-2">Document capture</p>
-      <p class="text-xs text-gray-400 mb-2">
+    <div class="border border-gray-200 dark:border-white/10 rounded p-3">
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Document capture</p>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
         Cloud mode: upload below (server extracts text - PDF or DOCX). Full
         Privacy: use the on-device picker (native text extraction, PDF
         only, document never uploaded).
       </p>
       <input type="file" name="memo[documents][]" multiple
-        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2">
+        data-local-privacy-guard-target="cloudOnlyField" class="block mb-2 dark:text-gray-300">
       <button type="button" data-action="bridge--document-picker#pick" data-bridge--document-picker-target="pickButton"
-        class="px-3 py-2 bg-gray-600 text-white rounded">Pick document (on-device)</button>
-      <p data-bridge--document-picker-target="status" class="text-sm text-gray-500 mt-1"></p>
+        class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Pick document (on-device)</button>
+      <p data-bridge--document-picker-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
       <input type="hidden" data-bridge--document-picker-target="extractedText"
         data-bridge--local-categorizer-target="sourceText" data-content-type="document">
     </div>
   </div>
 
   <div>
-    <div class="border rounded p-3" data-controller="repeatable-field">
-      <p class="text-sm text-gray-500 mb-2">Links</p>
-      <p class="text-xs text-gray-400 mb-2">
+    <div class="border border-gray-200 dark:border-white/10 rounded p-3" data-controller="repeatable-field">
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-2">Links</p>
+      <p class="text-xs text-gray-400 dark:text-gray-500 mb-2">
         Cloud mode: server fetches the page's title/description. Full
         Privacy: on-device fetch (native bridge, no browser CORS
         restriction) - the URL itself stays on the device, only the
@@ -149,21 +149,21 @@ memo_id = memo.id.presence || SecureRandom.uuid
       </p>
       <div data-repeatable-field-target="container">
         <input type="url" name="memo[link_urls][]" placeholder="https://…"
-          class="border rounded p-2 w-full mb-1"
+          class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
           data-local-privacy-guard-target="cloudOnlyField"
           data-bridge--local-link-fetcher-target="urlInput">
       </div>
       <template data-repeatable-field-target="template">
         <input type="url" name="memo[link_urls][]" placeholder="https://…"
-          class="border rounded p-2 w-full mb-1"
+          class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
           data-local-privacy-guard-target="cloudOnlyField"
           data-bridge--local-link-fetcher-target="urlInput">
       </template>
-      <button type="button" data-action="repeatable-field#add" class="text-sm text-blue-700 mb-2">+ Add another URL</button>
+      <button type="button" data-action="repeatable-field#add" class="text-sm text-blue-700 dark:text-blue-400 mb-2">+ Add another URL</button>
       <div>
         <button type="button" data-action="bridge--local-link-fetcher#fetch"
-          class="px-3 py-2 bg-gray-600 text-white rounded">Fetch link info (on-device)</button>
-        <p data-bridge--local-link-fetcher-target="status" class="text-sm text-gray-500 mt-1"></p>
+          class="px-3 py-2 bg-gray-600 dark:bg-white/10 dark:hover:bg-white/20 text-white rounded">Fetch link info (on-device)</button>
+        <p data-bridge--local-link-fetcher-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
       </div>
       <input type="hidden" data-bridge--local-link-fetcher-target="extractedText"
         data-bridge--local-categorizer-target="sourceText" data-content-type="link">
@@ -171,28 +171,28 @@ memo_id = memo.id.presence || SecureRandom.uuid
   </div>
 
   <div>
-    <%= f.label :title, class: "block text-sm font-medium" %>
-    <%= f.text_field :title, class: "border rounded p-2 w-full",
+    <%= f.label :title, class: "block text-sm font-medium dark:text-gray-300" %>
+    <%= f.text_field :title, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
       data: { bridge__local_categorizer_target: "titleField" } %>
   </div>
 
   <div>
-    <%= f.label :category, class: "block text-sm font-medium" %>
-    <%= f.text_field :category, class: "border rounded p-2 w-full",
+    <%= f.label :category, class: "block text-sm font-medium dark:text-gray-300" %>
+    <%= f.text_field :category, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
       data: { bridge__local_categorizer_target: "categoryField" } %>
   </div>
 
   <div>
-    <%= f.label :summary, class: "block text-sm font-medium" %>
-    <%= f.text_area :summary, rows: 2, class: "border rounded p-2 w-full",
+    <%= f.label :summary, class: "block text-sm font-medium dark:text-gray-300" %>
+    <%= f.text_area :summary, rows: 2, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
       data: { bridge__local_categorizer_target: "summaryField" } %>
   </div>
 
   <div>
-    <label class="block text-sm font-medium">Tags</label>
+    <label class="block text-sm font-medium dark:text-gray-300">Tags</label>
     <!-- Read-only preview only; actual memo[tags][] hidden inputs are
          (re)built by bridge--local-categorizer#setTags into tagsContainer. -->
-    <input type="text" readonly class="border rounded p-2 w-full bg-gray-50"
+    <input type="text" readonly class="border border-gray-300 dark:border-white/10 rounded p-2 w-full bg-gray-50 dark:bg-white/5 dark:text-white"
       data-bridge--local-categorizer-target="tagsDisplay" placeholder="Filled in by on-device organization">
     <div data-bridge--local-categorizer-target="tagsContainer"></div>
   </div>
@@ -200,22 +200,22 @@ memo_id = memo.id.presence || SecureRandom.uuid
   <div>
     <button type="button" data-action="bridge--local-categorizer#organize"
       data-bridge--local-categorizer-target="organizeButton"
-      class="px-3 py-2 bg-emerald-700 text-white rounded">Organize on-device</button>
-    <p data-bridge--local-categorizer-target="status" class="text-sm text-gray-500 mt-1"></p>
+      class="px-3 py-2 bg-emerald-700 dark:bg-emerald-600 text-white rounded hover:bg-emerald-800 dark:hover:bg-emerald-500">Organize on-device</button>
+    <p data-bridge--local-categorizer-target="status" class="text-sm text-gray-500 dark:text-gray-400 mt-1"></p>
   </div>
 
   <div>
-    <%= f.label :text_content, "Text", class: "block text-sm font-medium" %>
+    <%= f.label :text_content, "Text", class: "block text-sm font-medium dark:text-gray-300" %>
     <!-- Cloud mode: submitted as-is. Local mode: disabled by
          local-privacy-guard (never submitted - Memo's
          no_text_content_when_local validation also enforces this
          server-side) but its value is still readable on-device as a
          bridge--local-categorizer sourceText for typed text memos. -->
-    <%= f.text_area :text_content, rows: 4, class: "border rounded p-2 w-full",
+    <%= f.text_area :text_content, rows: 4, class: "border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full",
       data: { local_privacy_guard_target: "cloudOnlyField", bridge__local_categorizer_target: "sourceText", content_type: "text" } %>
   </div>
 
   <div>
-    <%= f.submit class: "px-4 py-2 bg-blue-600 text-white rounded" %>
+    <%= f.submit class: "px-4 py-2 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow" %>
   </div>
 <% end %>

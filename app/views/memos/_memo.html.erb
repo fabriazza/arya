@@ -5,17 +5,17 @@
 compact = local_assigns.fetch(:compact, false)
 %>
 <%= turbo_frame_tag memo do %>
-  <div class="border rounded p-3" <% unless compact %>data-controller="bridge--privacy-transition" data-bridge--privacy-transition-memo-id="<%= memo.id %>"<% end %>>
+  <div class="border border-gray-200 dark:border-white/10 rounded p-3" <% unless compact %>data-controller="bridge--privacy-transition" data-bridge--privacy-transition-memo-id="<%= memo.id %>"<% end %>>
     <div class="flex items-center justify-between">
       <div>
         <% if compact %>
-          <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium" %>
+          <%= link_to (memo.title.presence || "Untitled"), memo, class: "font-medium dark:text-white" %>
         <% else %>
-          <span class="font-medium text-xl"><%= memo.title.presence || "Untitled" %></span>
+          <span class="font-medium text-xl dark:text-white"><%= memo.title.presence || "Untitled" %></span>
         <% end %>
-        <div class="text-sm text-gray-500">
+        <div class="text-sm text-gray-500 dark:text-gray-400">
           <span><%= memo.content_type.humanize %></span> ·
-          <span class="<%= memo.local? ? 'text-green-700' : 'text-blue-700' %>">
+          <span class="<%= memo.local? ? 'text-green-700 dark:text-emerald-400' : 'text-blue-700 dark:text-blue-400' %>">
             <%= memo.local? ? "Full Privacy (on-device)" : "Cloud" %>
           </span>
           <% if memo.category.present? %> · <span><%= memo.category %></span><% end %>
@@ -29,23 +29,23 @@ compact = local_assigns.fetch(:compact, false)
 
     <% unless compact %>
       <% if memo.summary.present? %>
-        <p class="italic text-gray-700 mt-2"><%= memo.summary %></p>
+        <p class="italic text-gray-700 dark:text-gray-300 mt-2"><%= memo.summary %></p>
       <% end %>
 
       <% if memo.tags.present? %>
         <div class="flex gap-1 flex-wrap mt-2">
           <% memo.tags.each do |tag| %>
-            <span class="px-2 py-1 bg-gray-100 rounded text-xs"><%= tag %></span>
+            <span class="px-2 py-1 bg-gray-100 dark:bg-white/10 dark:text-gray-200 rounded text-xs"><%= tag %></span>
           <% end %>
         </div>
       <% end %>
 
       <% if memo.text_content.present? %>
-        <p class="whitespace-pre-wrap mt-2"><%= memo.text_content %></p>
+        <p class="whitespace-pre-wrap mt-2 dark:text-gray-200"><%= memo.text_content %></p>
       <% end %>
 
       <% if memo.cloud? && memo.metadata["images"].present? %>
-        <div class="mt-2 text-sm text-gray-600">
+        <div class="mt-2 text-sm text-gray-600 dark:text-gray-400">
           <% memo.metadata["images"].each do |entry| %>
             <p>🖼️ <%= entry["description"] %></p>
           <% end %>
@@ -63,7 +63,7 @@ compact = local_assigns.fetch(:compact, false)
       <% if memo.cloud? && memo.documents.attached? %>
         <ul class="mt-2 text-sm">
           <% memo.documents.each do |document| %>
-            <li><%= link_to document.filename.to_s, url_for(document), class: "text-blue-700" %></li>
+            <li><%= link_to document.filename.to_s, url_for(document), class: "text-blue-700 dark:text-blue-400" %></li>
           <% end %>
         </ul>
       <% end %>
@@ -74,9 +74,9 @@ compact = local_assigns.fetch(:compact, false)
           <% memo.link_urls.each do |url| %>
             <% entry = link_metadata.find { |l| l["url"] == url } %>
             <li>
-              <%= link_to (entry && entry["title"].presence) || url, url, class: "text-blue-700", target: "_blank", rel: "noopener" %>
+              <%= link_to (entry && entry["title"].presence) || url, url, class: "text-blue-700 dark:text-blue-400", target: "_blank", rel: "noopener" %>
               <% if entry && entry["description"].present? %>
-                <span class="text-gray-500"> — <%= entry["description"] %></span>
+                <span class="text-gray-500 dark:text-gray-400"> — <%= entry["description"] %></span>
               <% end %>
             </li>
           <% end %>
@@ -88,14 +88,14 @@ compact = local_assigns.fetch(:compact, false)
       <% end %>
 
       <% if memo.local? %>
-        <div class="mt-4 text-sm text-gray-500">
+        <div class="mt-4 text-sm text-gray-500 dark:text-gray-400">
           <p>This memo's content lives only on the device that created it.</p>
           <% if hotwire_native_app? %>
-            <button type="button" data-action="bridge--privacy-transition#readLocal" class="mt-2 text-blue-700">Show local text</button>
-            <button type="button" data-action="bridge--privacy-transition#readLinks" class="ml-2 text-blue-700">Show local links</button>
-            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="audio" class="ml-2 text-blue-700">Play audio</button>
-            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="image" class="ml-2 text-blue-700">View images</button>
-            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="document" class="ml-2 text-blue-700">View documents</button>
+            <button type="button" data-action="bridge--privacy-transition#readLocal" class="mt-2 text-blue-700 dark:text-blue-400">Show local text</button>
+            <button type="button" data-action="bridge--privacy-transition#readLinks" class="ml-2 text-blue-700 dark:text-blue-400">Show local links</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="audio" class="ml-2 text-blue-700 dark:text-blue-400">Play audio</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="image" class="ml-2 text-blue-700 dark:text-blue-400">View images</button>
+            <button type="button" data-action="bridge--privacy-transition#preview" data-kind="document" class="ml-2 text-blue-700 dark:text-blue-400">View documents</button>
             <p data-bridge--privacy-transition-target="localContent" class="whitespace-pre-wrap mt-2"></p>
             <div data-bridge--privacy-transition-target="localLinks" class="text-sm mt-2"></div>
           <% end %>
@@ -104,10 +104,10 @@ compact = local_assigns.fetch(:compact, false)
 
       <% if hotwire_native_app? %>
         <div class="mt-4">
-          <button type="button" data-action="bridge--privacy-transition#convert" data-memo-id="<%= memo.id %>" data-direction="<%= memo.local? ? "to_cloud" : "to_local" %>" class="text-sm text-blue-700">
+          <button type="button" data-action="bridge--privacy-transition#convert" data-memo-id="<%= memo.id %>" data-direction="<%= memo.local? ? "to_cloud" : "to_local" %>" class="text-sm text-blue-700 dark:text-blue-400">
             <%= memo.local? ? "Move content to Cloud" : "Move content to Full Privacy" %>
           </button>
-          <p data-bridge--privacy-transition-target="status" class="text-sm text-gray-500"></p>
+          <p data-bridge--privacy-transition-target="status" class="text-sm text-gray-500 dark:text-gray-400"></p>
         </div>
       <% end %>
 
@@ -115,7 +115,7 @@ compact = local_assigns.fetch(:compact, false)
       # Phase 5 (decision 7): minimal title/category/summary/tags editing
       # only - see MemosController#update.
       %>
-      <%= link_to "Edit", edit_memo_path(memo), class: "inline-block mt-4 text-sm text-blue-700" %>
+      <%= link_to "Edit", edit_memo_path(memo), class: "inline-block mt-4 text-sm text-blue-700 dark:text-blue-400" %>
     <% end %>
   </div>
 <% end %>
