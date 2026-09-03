@@ -74,6 +74,12 @@ Rails.application.configure do
   # Annotate rendered view with file names.
   config.action_view.annotate_rendered_view_with_filenames = true
 
+  # Allow the ngrok tunnel domain in dev (mobile shell testing over HTTPS,
+  # needed for getUserMedia mic recording which requires a secure/trustworthy
+  # origin - LAN IPs over plain HTTP don't qualify). Subdomain changes each
+  # session on the free tier, so allow any *.ngrok-free.app / *.ngrok.io/.app.
+  config.hosts << /[a-z0-9-]+\.ngrok(-free)?\.(app|io)/
+
   # Uncomment if you wish to allow Action Cable access from any origin.
   # config.action_cable.disable_request_forgery_protection = true
 
