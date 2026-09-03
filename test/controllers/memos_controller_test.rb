@@ -16,6 +16,19 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "show renders memo for full-page and Turbo Frame requests" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    get memo_url(memo)
+    assert_response :success
+    assert_select "turbo-frame##{dom_id(memo)}"
+
+    get memo_url(memo), headers: { "Turbo-Frame" => dom_id(memo) }
+    assert_response :success
+    assert_select "turbo-frame##{dom_id(memo)}"
+  end
+
   test "new renders streamlined capture form" do
     sign_in @user
     get new_memo_url
