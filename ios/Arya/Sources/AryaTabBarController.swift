@@ -5,13 +5,12 @@ import UIKit
 /// (Memos, Settings), each with its own Navigator/session, plus a round
 /// "+" button floating above the tab bar's center that always creates a
 /// new memo on whichever tab is currently active (it's an action, not a
-/// third persistent tab - mirrors the Android shell's BottomAppBar+FAB in
-/// MainActivity/activity_main.xml).
+/// third persistent tab - mirrors Android shell's centered gradient action
+/// button in MainActivity/activity_main.xml).
 ///
-/// Also owns hiding/showing its own tab bar + the "+" button on the Devise
-/// auth screens (see `updateChromeVisibility`), since those routes render
-/// inside whichever tab's navigator happened to trigger the
-/// sign-in-required redirect - there's no separate "logged out" root.
+/// Also owns hiding/showing its own tab bar + the "+" button on Devise
+/// auth screens (see `updateChromeVisibility`). Settings loads lazily so it
+/// cannot race Memos during authentication or retain a pre-login page.
 final class AryaTabBarController: HotwireTabBarController {
     static let memosTab = HotwireTab(
         id: "memos",
@@ -27,19 +26,13 @@ final class AryaTabBarController: HotwireTabBarController {
         url: AppConfig.railsBaseURL.appendingPathComponent("settings")
     )
 
+    private lazy var tabSelectionDelegate = AryaTabSelectionDelegate(owner: self)
+    private var refreshedTabsForCurrentAuthentication = false
+
     private lazy var newMemoButton: UIButton = {
-        // Deliberately *not* UIButton.Configuration here - configuration-
-        // based images are known to sometimes not paint on first layout for
-        // custom UIButton subclasses until a later state/config update
-        // fires, which reads as "the + is missing" on a button that's
-        // otherwise visible (its gradient background is drawn directly in
-        // GradientButton.layoutSubviews, unrelated to Configuration). Plain
-        // setImage(_:for:) always renders immediately.
+        // GradientButton draws both background and plus glyph itself, avoiding
+        // intermittent UIButton/SF Symbol first-render failures.
         let button = GradientButton(frame: .zero)
-        let image = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 22, weight: .bold))?
-            .withTintColor(.black, renderingMode: .alwaysOriginal)
-        button.setImage(image, for: .normal)
-        button.imageView?.contentMode = .center
         button.translatesAutoresizingMaskIntoConstraints = false
         button.layer.shadowColor = UIColor.black.cgColor
         button.layer.shadowOpacity = 0.25
@@ -52,7 +45,12 @@ final class AryaTabBarController: HotwireTabBarController {
     override func viewDidLoad() {
         super.viewDidLoad()
         load([Self.memosTab, Self.settingsTab])
+        delegate = tabSelectionDelegate
 
+        // Keep app chrome out of initial unauthenticated transition. It becomes
+        // visible only after a non-auth page has actually rendered.
+        tabBar.isHidden = true
+        newMemoButton.isHidden = true
         view.addSubview(newMemoButton)
         NSLayoutConstraint.activate([
             newMemoButton.centerXAnchor.constraint(equalTo: view.centerXAnchor),
@@ -63,7 +61,25 @@ final class AryaTabBarController: HotwireTabBarController {
     }
 
     @objc private func newMemoTapped() {
-        let url = AppConfig.railsBaseURL.appendingPathComponent("memos/new")
+        // New Memo belongs to Memos context. Always move to that navigator
+        // first so returning through Memos cannot switch to another session.
+        if #available(iOS 18.0, *),
+           let memosUITab = tabs.first(where: { $0.identifier == Self.memosTab.id }) {
+            selectedTab = memosUITab
+        } else {
+            selectedIndex = 0
+        }
+
+        guard let memosNavigator = navigator(for: Self.memosTab) else { return }
+        memosNavigator.start()
+        memosNavigator.route(AppConfig.railsBaseURL.appendingPathComponent("memos/new"))
+    }
+
+    fileprivate func routeSelectedTabToRoot(isSettings: Bool) {
+        activeNavigator.start()
+        let url = isSettings
+            ? AppConfig.railsBaseURL.appendingPathComponent("settings")
+            : AppConfig.railsBaseURL
         activeNavigator.route(url)
     }
 
@@ -73,28 +89,44 @@ final class AryaTabBarController: HotwireTabBarController {
         tabBar.isHidden = hidden
         newMemoButton.isHidden = hidden
 
-        if !hidden {
-            refreshTabsStuckOnAuthScreen()
+        if hidden {
+            refreshedTabsForCurrentAuthentication = false
+        } else if !refreshedTabsForCurrentAuthentication {
+            refreshedTabsForCurrentAuthentication = true
+            refreshInitializedInactiveTabsAfterLogin()
         }
     }
 
-    /// Both tabs start their navigators immediately at launch (see `load`
-    /// above), so while signed out both land independently on
-    /// /users/sign_in. `Navigator.start()` only ever performs that initial
-    /// visit once (see HotwireNative's Navigator.swift) and reselecting a
-    /// tab doesn't refetch it - so after signing in on whichever tab is
-    /// visible, the *other* tab is still stuck showing its stale,
-    /// pre-login sign-in page. Once any tab renders past an auth screen
-    /// (i.e. this is called with `hidden == false`), force any other tab
-    /// still parked on an auth screen to reload now that the session
-    /// cookie is set.
-    private func refreshTabsStuckOnAuthScreen() {
+    /// Refresh every already-started inactive tab once after authentication.
+    /// Checking its current URL was insufficient because Hotwire can retain the
+    /// protected proposal URL while displaying Devise's redirected login HTML.
+    private func refreshInitializedInactiveTabsAfterLogin() {
         for tab in [Self.memosTab, Self.settingsTab] {
             guard let candidate = navigator(for: tab), candidate !== activeNavigator else { continue }
-            if let currentURL = candidate.session.topmostVisitable?.currentVisitableURL,
-               ImmersivePaths.matches(currentURL) {
+            if candidate.session.webView.url != nil {
                 candidate.reload()
             }
         }
+    }
+}
+
+private final class AryaTabSelectionDelegate: NSObject, UITabBarControllerDelegate {
+    private weak var owner: AryaTabBarController?
+
+    init(owner: AryaTabBarController) {
+        self.owner = owner
+    }
+
+    func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+        owner?.routeSelectedTabToRoot(isSettings: viewController.tabBarItem.title == "Settings")
+    }
+
+    @available(iOS 18.0, *)
+    func tabBarController(
+        _ tabBarController: UITabBarController,
+        didSelectTab selectedTab: UITab,
+        previousTab: UITab?
+    ) {
+        owner?.routeSelectedTabToRoot(isSettings: selectedTab.identifier == AryaTabBarController.settingsTab.id)
     }
 }

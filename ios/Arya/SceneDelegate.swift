@@ -8,7 +8,10 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     // own Navigator, plus a "+" button for creating a new memo. Handles
     // hiding its own chrome on the Devise auth screens itself (there's no
     // separate "logged out" root controller).
-    private lazy var tabBarController = AryaTabBarController()
+    // Defer Settings' initial request until first selection. Eager loading
+    // both protected tabs while signed out made Settings overwrite Devise's
+    // stored post-login location and left its navigator on a stale login page.
+    private lazy var tabBarController = AryaTabBarController(lazyLoadTabs: true)
 
     func scene(
         _ scene: UIScene,

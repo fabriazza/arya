@@ -21,20 +21,45 @@ final class GradientButton: UIButton {
         return layer
     }()
 
+    // Draw glyph ourselves instead of relying on UIButton image rendering.
+    // This keeps plus visible on first layout across all supported iOS versions.
+    private let plusLayer: CAShapeLayer = {
+        let layer = CAShapeLayer()
+        layer.strokeColor = UIColor.black.cgColor
+        layer.fillColor = UIColor.clear.cgColor
+        layer.lineWidth = 4
+        layer.lineCap = .round
+        return layer
+    }()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.insertSublayer(gradientLayer, at: 0)
+        configureLayers()
     }
 
     required init?(coder: NSCoder) {
         super.init(coder: coder)
-        layer.insertSublayer(gradientLayer, at: 0)
+        configureLayers()
+    }
+
+    private func configureLayers() {
+        layer.addSublayer(gradientLayer)
+        layer.addSublayer(plusLayer)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         gradientLayer.frame = bounds
-        layer.cornerRadius = bounds.width / 2
-        layer.masksToBounds = true
+        gradientLayer.cornerRadius = bounds.width / 2
+
+        let center = CGPoint(x: bounds.midX, y: bounds.midY)
+        let halfLength: CGFloat = 9
+        let path = UIBezierPath()
+        path.move(to: CGPoint(x: center.x - halfLength, y: center.y))
+        path.addLine(to: CGPoint(x: center.x + halfLength, y: center.y))
+        path.move(to: CGPoint(x: center.x, y: center.y - halfLength))
+        path.addLine(to: CGPoint(x: center.x, y: center.y + halfLength))
+        plusLayer.frame = bounds
+        plusLayer.path = path.cgPath
     }
 }
