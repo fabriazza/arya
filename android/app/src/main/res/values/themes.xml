@@ -37,8 +37,8 @@
         <item name="labelVisibilityMode">labeled</item>
         <item name="elevation">12dp</item>
         <item name="shapeAppearance">@style/ShapeAppearance.Arya.BottomBar</item>
-        <!-- MainActivity positions whole bar above system navigation. Disable
-             Material's default strategy of extending/padding bar behind it. -->
+        <!-- MainActivity controls exact inset padding itself: surface extends
+             behind system navigation while icons stay above system controls. -->
         <item name="paddingBottomSystemWindowInsets">false</item>
     </style>
 

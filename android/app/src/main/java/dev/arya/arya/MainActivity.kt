@@ -71,22 +71,26 @@ class MainActivity : HotwireActivity() {
             val navigationBars = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
             statusBarInsetPx = statusBars.top
 
+            // Extend bar surface through system navigation area. Keep its
+            // icon/label content in the original 64dp area by turning the
+            // navigation inset into bottom padding instead of a margin.
+            val barContentHeightPx = (64 * resources.displayMetrics.density).toInt()
             bottomNav.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = navigationBars.bottom
+                height = barContentHeightPx + navigationBars.bottom
+                bottomMargin = 0
             }
-            // Material installs its own child inset listener and may append
-            // navigation inset as internal padding after parent listener runs.
-            // Clear that padding after dispatch; whole bar is already offset.
+            // Material may reapply its own inset padding during dispatch,
+            // so enforce one exact inset after that pass completes.
             bottomNav.post {
                 bottomNav.setPadding(
                     bottomNav.paddingLeft,
                     bottomNav.paddingTop,
                     bottomNav.paddingRight,
-                    0
+                    navigationBars.bottom
                 )
                 bottomNav.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    height = (64 * resources.displayMetrics.density).toInt()
-                    bottomMargin = navigationBars.bottom
+                    height = barContentHeightPx + navigationBars.bottom
+                    bottomMargin = 0
                 }
             }
             newMemoButton.updateLayoutParams<ViewGroup.MarginLayoutParams> {
