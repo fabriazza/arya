@@ -79,7 +79,7 @@ class LocalLinkFetcherComponent(
     // Phase 7: persists the raw URL(s) - plus their fetched title/
     // description, mirrored into local metadata - into the manifest. Like
     // typed text, a link has no separate raw file and nothing a cloud job
-    // can re-derive it from later (see PHASE7_ARCHITECTURE.md §5).
+    // can re-derive it from later (see plans/phase7.md, architecture mapping §5).
     private fun handleRegisterLinks(message: Message) {
         val data = message.data<RegisterLinksMessageData>() ?: return
         val context = delegate.destination.fragment.requireContext()

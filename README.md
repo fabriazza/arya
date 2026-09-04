@@ -213,7 +213,7 @@ and decisions.
   also serves read-only `readText`/`readLinks`/`preview` requests for
   local-mode memo detail pages (audio/image/document preview via
   `AVPlayerViewController`/`PDFView`/`UIImageView`) - see
-  `PHASE7_ARCHITECTURE.md` and `plans/phase7.md` for the full protocol and
+  `plans/phase7.md` for the full protocol and
   decisions.
 - **Models**: WhisperKit's multilingual `base` model,
   `bartowski/SmolLM2-360M-Instruct-GGUF` (Q4_K_M), and Phase 8's

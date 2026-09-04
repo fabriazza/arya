@@ -59,7 +59,7 @@ object LocalMemoStorage {
     suspend fun localText(context: Context, memoId: String): String = textFile(context, memoId).takeIf { it.exists() }?.readText() ?: ""
 
     // Phase 7: persists the literal typed-text field (content_type "text")
-    // into the local content manifest - see PHASE7_ARCHITECTURE.md §5. Every
+    // into the local content manifest - see plans/phase7.md, architecture mapping §5. Every
     // other capture source has a raw file a cloud job can re-derive text
     // from later; typed text has none, so it must be stored verbatim here
     // to survive a future Local -> Cloud transfer.
@@ -86,7 +86,7 @@ object LocalMemoStorage {
     // local `metadata["links"]`) have no separate file and no cloud job
     // that can regenerate them later, so - like typed text - they must be
     // persisted verbatim as soon as `bridge--local_link_fetcher` fetches
-    // them (see PHASE7_ARCHITECTURE.md §5).
+    // them (see plans/phase7.md, architecture mapping §5).
     suspend fun registerLinks(context: Context, memoId: String, entries: List<Triple<String, String, String>>) {
         if (entries.isEmpty()) return
 

@@ -72,7 +72,7 @@ final class LocalLinkFetcherComponent: BridgeComponent {
     // Phase 7: persists the raw URL(s) - plus their fetched title/
     // description, mirrored into local metadata - into the manifest. Like
     // typed text, a link has no separate raw file and nothing a cloud job
-    // can re-derive it from later (see PHASE7_ARCHITECTURE.md §5).
+    // can re-derive it from later (see plans/phase7.md, architecture mapping §5).
     private func handleRegisterLinks(_ message: Message) {
         guard let data: RegisterLinksMessageData = message.data() else { return }
         let entries = data.links.map { (url: $0.url, title: $0.title ?? "", description: $0.description ?? "") }

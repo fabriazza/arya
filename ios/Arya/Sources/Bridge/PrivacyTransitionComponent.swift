@@ -63,7 +63,7 @@ private enum AnyDecodableValue: Decodable {
 
 /// Read-only sandbox access plus capability transfer coordination. File
 /// paths are never returned to WebKit; preview receives only a memo id/
-/// kind/index. See PHASE7_ARCHITECTURE.md for the full transfer protocol.
+/// kind/index. See plans/phase7.md for the full transfer protocol.
 final class PrivacyTransitionComponent: BridgeComponent {
     override class var name: String { "privacy_transition" }
 
