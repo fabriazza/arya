@@ -3,8 +3,7 @@
 "Second digital brain" — capture voice memos, text, links, images, and
 documents; auto-transcribe, tag, and categorize. Two privacy modes: **Cloud**
 (server-side processing) and **Full Privacy** (on-device only, metadata-only
-sync). Full spec: `neomind_prompt.md` (project owner's reference doc, not
-checked into this repo).
+sync). Full spec: `arya_prompt.md` (project owner's reference doc).
 
 ## Status
 
@@ -107,13 +106,18 @@ calls, no real API keys needed to run the suite.
   (`app/javascript/controllers/local_privacy_guard_controller.js`) disables
   those fields client-side too, but the model validations hold regardless of
   client behavior.
-* **Metadata sync + editing (Phase 5)**: `GET /memos/sync.json`
-  (`MemosController#sync`, optional `updated_since`) returns a metadata-only
-  JSON list (no `text_content`, no attachment URLs) for the on-device SQLite
-  index. `PATCH /memos/:id` (`MemosController#update`) is deliberately
-  narrow - only title/category/summary/tags - used both by a minimal
-  browser edit page (`/memos/:id/edit`) and by the native sync push path.
-  See "Mobile shells" below for the native side.
+* **Metadata sync + Memo CRUD (Phase 5 + deletion sync)**: `GET /memos/sync.json`
+  (`MemosController#sync`, optional `updated_since`) returns a cursor-bounded
+  `{ memos, deletions, cursor }` payload for the on-device SQLite index.
+  Memo entries remain metadata-only (no `text_content`, no attachment URLs);
+  deletion tombstones remove stale rows, device-only files, pending changes,
+  and local search vectors on every signed-in device. `PATCH /memos/:id`
+  (`MemosController#update`) is deliberately narrow - only title/category/
+  summary/tags. `DELETE /memos/:id` deletes Cloud or Full Privacy memos;
+  Hotwire Native clears the current device immediately after server success,
+  with tombstone sync as eventual cleanup. Create/read/update/delete are all
+  available from both mobile apps; only Full Privacy creation has an offline
+  mutation queue. See "Mobile shells" below for the native side.
 * **Multimodal content (Phase 6)**: `content_type` is no longer a manual
   field - `MemosController#inferred_content_type` derives it server-side
   (cloud mode) from which of text/audio/images/documents/link_urls are

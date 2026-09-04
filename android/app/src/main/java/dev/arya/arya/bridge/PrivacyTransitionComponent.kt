@@ -63,6 +63,14 @@ class PrivacyTransitionComponent(
                 val data = message.data<PreviewRequest>() ?: return
                 scope.launch { preview(data) }
             }
+            "clearLocalMemo" -> {
+                val data = message.data<LocalRequest>() ?: return
+                val context = delegate.destination.fragment.requireContext()
+                scope.launch {
+                    LocalMemoStorage.clearManifest(context, data.memoId)
+                    replyTo("clearLocalMemo", TransferReply(true))
+                }
+            }
             "transfer" -> {
                 val data = message.data<TransferRequest>() ?: return
                 scope.launch { transfer(data) }

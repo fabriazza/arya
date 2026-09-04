@@ -78,6 +78,10 @@ final class PrivacyTransitionComponent: BridgeComponent {
         case "preview":
             guard let request: PreviewRequest = message.data() else { return }
             preview(request)
+        case "clearLocalMemo":
+            guard let request: LocalContentRequest = message.data() else { return }
+            LocalMemoStorage.clearManifest(memoId: request.memoId)
+            reply(to: "clearLocalMemo", with: TransferReply(success: true, error: nil))
         case "transfer":
             guard let request: TransferRequest = message.data() else { return }
             Task { await transfer(request) }

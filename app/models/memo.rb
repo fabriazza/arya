@@ -1,5 +1,6 @@
 class Memo < ApplicationRecord
   belongs_to :user
+  has_many :transfer_capabilities, dependent: :destroy
 
   # See spec section 3 ("The Two Privacy Modes"):
   # - local: "Full Privacy" — raw content stays on device, only metadata synced.
@@ -144,6 +145,8 @@ class Memo < ApplicationRecord
   def id_not_already_taken
     return if id.blank?
 
-    errors.add(:id, "has already been taken") if Memo.exists?(id: id)
+    if Memo.exists?(id: id) || user&.memo_deletions&.exists?(memo_id: id)
+      errors.add(:id, "has already been taken")
+    end
   end
 end

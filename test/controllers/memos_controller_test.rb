@@ -213,7 +213,10 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     get sync_memos_url(format: :json)
     assert_response :success
 
-    ids = JSON.parse(response.body).map { |m| m["id"] }
+    body = JSON.parse(response.body)
+    ids = body.fetch("memos").map { |m| m["id"] }
+    assert body["cursor"].present?
+    assert_equal [], body["deletions"]
     assert_includes ids, memos(:cloud_text).id
     assert_includes ids, memos(:local_voice).id
     assert_not_includes ids, memos(:other_user_cloud_text).id
@@ -225,7 +228,7 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     get sync_memos_url(format: :json)
     assert_response :success
 
-    payload = JSON.parse(response.body).find { |m| m["id"] == memos(:cloud_text).id }
+    payload = JSON.parse(response.body).fetch("memos").find { |m| m["id"] == memos(:cloud_text).id }
     assert_equal(
       %w[id title category tags summary privacy_mode content_type processing_status created_at updated_at].sort,
       payload.keys.sort
@@ -244,9 +247,25 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     get sync_memos_url(format: :json), params: { updated_since: 1.day.ago.iso8601 }
     assert_response :success
 
-    ids = JSON.parse(response.body).map { |m| m["id"] }
+    ids = JSON.parse(response.body).fetch("memos").map { |m| m["id"] }
     assert_includes ids, recent_memo.id
     assert_not_includes ids, old_memo.id
+  end
+
+  test "sync returns deletion tombstones after updated_since and excludes future tombstones" do
+    sign_in @user
+    included = @user.memo_deletions.create!(memo_id: SecureRandom.uuid, deleted_at: 1.hour.ago)
+    excluded_old = @user.memo_deletions.create!(memo_id: SecureRandom.uuid, deleted_at: 2.days.ago)
+    excluded_future = @user.memo_deletions.create!(memo_id: SecureRandom.uuid, deleted_at: 1.day.from_now)
+
+    get sync_memos_url(format: :json), params: { updated_since: 1.day.ago.iso8601 }
+    assert_response :success
+
+    body = JSON.parse(response.body)
+    assert_includes body["deletions"], included.memo_id
+    assert_not_includes body["deletions"], excluded_old.memo_id
+    assert_not_includes body["deletions"], excluded_future.memo_id
+    assert_operator Time.iso8601(body["cursor"]), :<, excluded_future.deleted_at
   end
 
   # Phase 5: PATCH /memos/:id - minimal update (title/category/summary/tags
@@ -311,6 +330,52 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
     assert_not_equal "hijacked", other_memo.reload.title
+  end
+
+  test "show includes a delete control" do
+    sign_in @user
+
+    get memo_url(memos(:cloud_text))
+
+    assert_response :success
+    assert_select "form[action='#{memo_path(memos(:cloud_text))}'] button", text: "Delete memo"
+  end
+
+  test "destroy deletes owned memo, records tombstone, and removes transfer capabilities" do
+    sign_in @user
+    memo = memos(:local_voice)
+    TransferCapability.issue!(user: @user, memo: memo, direction: :to_cloud)
+
+    assert_difference("MemoDeletion.count", 1) do
+      assert_difference("Memo.count", -1) do
+        delete memo_url(memo, format: :json)
+      end
+    end
+
+    assert_response :no_content
+    assert_equal memo.id, @user.memo_deletions.order(:created_at).last.memo_id
+    assert_not TransferCapability.exists?(memo_id: memo.id)
+  end
+
+  test "destroy HTML redirects to memo list" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    delete memo_url(memo)
+
+    assert_redirected_to memos_url
+    assert_response :see_other
+  end
+
+  test "destroy is scoped to current user" do
+    sign_in @user
+    other_memo = memos(:other_user_cloud_text)
+
+    assert_no_difference([ "Memo.count", "MemoDeletion.count" ]) do
+      delete memo_url(other_memo, format: :json)
+    end
+
+    assert_response :not_found
   end
 
   test "prepare_transition issues a to_cloud capability for a local memo" do

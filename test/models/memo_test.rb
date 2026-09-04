@@ -145,4 +145,14 @@ class MemoTest < ActiveSupport::TestCase
     assert_not memo.valid?
     assert_includes memo.errors[:id], "has already been taken"
   end
+
+  test "rejects reuse of an id retained as a deletion tombstone" do
+    user = users(:one)
+    deleted_id = SecureRandom.uuid
+    user.memo_deletions.create!(memo_id: deleted_id, deleted_at: Time.current)
+    memo = Memo.new(id: deleted_id, user: user, content_type: :text, privacy_mode: :cloud)
+
+    assert_not memo.valid?
+    assert_includes memo.errors[:id], "has already been taken"
+  end
 end

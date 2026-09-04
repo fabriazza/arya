@@ -3,6 +3,8 @@ import HotwireNative
 
 private struct ApplyPullMessageData: Decodable {
     let memos: [SyncMemoPayload]
+    let deletions: [String]
+    let cursor: String?
 }
 
 private struct PushResultMessageData: Decodable {
@@ -50,7 +52,7 @@ private struct AckReply: Encodable {}
 ///
 /// Protocol (see sync_controller.js for the full step-by-step):
 ///   web -> native "pullState"      {}                       -> { updatedSince }
-///   web -> native "applyPull"      { memos }                -> { pulled }
+///   web -> native "applyPull"      { memos, deletions, cursor } -> { pulled }
 ///   web -> native "pendingChanges" {}                       -> { changes }
 ///   web -> native "pushResult"     { id, success }          -> {} (ack)
 ///   web -> native "queueChange"    { method, path, params } -> {} (ack)
@@ -84,8 +86,8 @@ final class SyncComponent: BridgeComponent {
     private func handleApplyPull(_ message: Message) {
         guard let data: ApplyPullMessageData = message.data() else { return }
 
-        LocalMemoStorage.applyPull(data.memos)
-        NSLog("Arya sync: pulled \(data.memos.count)")
+        LocalMemoStorage.applySync(data.memos, deletions: data.deletions, cursor: data.cursor)
+        NSLog("Arya sync: pulled \(data.memos.count), deleted \(data.deletions.count)")
         reply(to: "applyPull", with: ApplyPullReply(pulled: data.memos.count))
     }
 

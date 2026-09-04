@@ -236,6 +236,12 @@ enum LocalMemoStorage {
                 t.add(column: "embeddingVersion", .text)
             }
         }
+        migrator.registerMigration("addSyncState") { db in
+            try db.create(table: "sync_state") { t in
+                t.column("key", .text).primaryKey()
+                t.column("value", .text).notNull()
+            }
+        }
         return migrator
     }
 
@@ -277,18 +283,20 @@ enum LocalMemoStorage {
     /// `MemosController#sync`'s `updated_since` param). `nil` triggers a
     /// full pull (e.g. first launch, or a fresh install).
     static func latestUpdatedAt() -> String? {
-        let value = (try? dbQueue.read { db in
-            try String.fetchOne(db, sql: "SELECT COALESCE(MAX(updatedAt), '') FROM local_memos") ?? ""
-        }) ?? ""
-        return value.isEmpty ? nil : value
+        try? dbQueue.read { db in
+            try String.fetchOne(db, sql: "SELECT value FROM sync_state WHERE key = 'cursor'")
+        }
     }
 
-    /// Upserts a pull payload (see `SyncMemoPayload`) into the local index.
-    /// A pull always reflects server-confirmed state, so this also clears
-    /// any pending-push bookkeeping for that id - even if the row started
-    /// life as a `queueChange`-created placeholder (the create it was
-    /// queuing has now visibly succeeded server-side).
-    static func applyPull(_ memos: [SyncMemoPayload]) {
+    /// Applies one cursor-bounded server page. Tombstones remove metadata,
+    /// pending pushes, private files, and semantic vectors before cursor
+    /// advancement, so interrupted syncs safely replay the same page.
+    static func applySync(_ memos: [SyncMemoPayload], deletions: [String], cursor: String?) {
+        for id in deletions {
+            let directory = rootDirectory.appendingPathComponent(id, isDirectory: true)
+            try? FileManager.default.removeItem(at: directory)
+        }
+
         try? dbQueue.write { db in
             for memo in memos {
                 var record = (try LocalMemoRecord.fetchOne(db, key: memo.id)) ?? LocalMemoRecord.empty(id: memo.id)
@@ -309,7 +317,20 @@ enum LocalMemoStorage {
                 record.lastSyncError = nil
                 try record.save(db)
             }
+            for id in deletions { _ = try LocalMemoRecord.deleteOne(db, key: id) }
+            if let cursor {
+                try db.execute(
+                    sql: "INSERT INTO sync_state (key, value) VALUES ('cursor', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    arguments: [cursor]
+                )
+            }
         }
+        for id in deletions { Task { await LocalSemanticSearch.shared.delete(memoId: id) } }
+    }
+
+    /// Compatibility helper used by storage callers/tests that only upsert.
+    static func applyPull(_ memos: [SyncMemoPayload]) {
+        applySync(memos, deletions: [], cursor: memos.compactMap(\.updatedAt).max())
     }
 
     /// Rows queued by `queueChange` (or a previous push attempt that

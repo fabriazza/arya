@@ -6,7 +6,7 @@ Rails.application.routes.draw do
   post "search/transcribe", to: "search#transcribe", as: :search_transcribe
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
-  resources :memos, only: %i[index show new create edit update] do
+  resources :memos, only: %i[index show new create edit update destroy] do
     get :sync, on: :collection
     post :prepare_transition, on: :member
     post :prepare_transitions, on: :collection

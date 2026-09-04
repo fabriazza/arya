@@ -77,6 +77,21 @@ data class LocalMemoRecord(
     }
 }
 
+@Entity(tableName = "sync_state")
+data class SyncStateRecord(
+    @PrimaryKey val key: String,
+    val value: String
+)
+
+@Dao
+interface SyncStateDao {
+    @Query("SELECT value FROM sync_state WHERE `key` = 'cursor'")
+    suspend fun cursor(): String?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(record: SyncStateRecord)
+}
+
 @Dao
 interface LocalMemoDao {
     @Query("SELECT * FROM local_memos WHERE id = :id")
@@ -106,9 +121,10 @@ interface LocalMemoDao {
     suspend fun delete(id: String)
 }
 
-@Database(entities = [ LocalMemoRecord::class ], version = 2, exportSchema = false)
+@Database(entities = [ LocalMemoRecord::class, SyncStateRecord::class ], version = 3, exportSchema = false)
 abstract class LocalMemoDatabase : RoomDatabase() {
     abstract fun localMemoDao(): LocalMemoDao
+    abstract fun syncStateDao(): SyncStateDao
 }
 
 /**

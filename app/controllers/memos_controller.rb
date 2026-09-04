@@ -1,5 +1,5 @@
 class MemosController < ApplicationController
-  before_action :set_memo, only: %i[show edit update prepare_transition]
+  before_action :set_memo, only: %i[show edit update destroy prepare_transition]
 
   def index
     @memos = current_user.memos.order(created_at: :desc)
@@ -16,8 +16,12 @@ class MemosController < ApplicationController
   # enforce elsewhere. `updated_since` (ISO8601) narrows to an incremental
   # sync; omit it for a full pull.
   def sync
-    @memos = current_user.memos.order(:updated_at)
-    @memos = @memos.where("updated_at > ?", parse_updated_since) if params[:updated_since].present?
+    updated_since = parse_updated_since if params[:updated_since].present?
+    @sync_cursor = Time.current
+    @memos = current_user.memos.where(updated_at: ..@sync_cursor).order(:updated_at)
+    @memos = @memos.where("updated_at > ?", updated_since) if updated_since
+    @deletions = current_user.memo_deletions.through(@sync_cursor).order(:deleted_at)
+    @deletions = @deletions.after(updated_since) if updated_since
 
     render formats: :json
   end
@@ -100,6 +104,18 @@ class MemosController < ApplicationController
         format.html { render :edit, status: :unprocessable_entity }
         format.json { render json: @memo.errors, status: :unprocessable_entity }
       end
+    end
+  end
+
+  def destroy
+    Memo.transaction do
+      current_user.memo_deletions.create!(memo_id: @memo.id, deleted_at: Time.current)
+      @memo.destroy!
+    end
+
+    respond_to do |format|
+      format.html { redirect_to memos_path, notice: "Memo was successfully deleted.", status: :see_other }
+      format.json { head :no_content }
     end
   end
 

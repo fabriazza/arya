@@ -42,6 +42,27 @@ final class LocalMemoStorageTests: XCTestCase {
         XCTAssertEqual(LocalMemoStorage.latestUpdatedAt(), updatedAt)
     }
 
+    func testApplySyncDeletesManifestPendingChangeAndAdvancesCursor() throws {
+        let id = UUID().uuidString
+        let file = LocalMemoStorage.attachmentURL(memoId: id, kind: "image", fileExtension: "jpg")
+        try Data([1]).write(to: file)
+        LocalMemoStorage.registerAttachment(memoId: id, url: file, kind: "image")
+        LocalMemoStorage.queueChange(
+            method: "PATCH", path: "/memos/\(id)",
+            params: [ "memo[id]": .string(id), "memo[title]": .string("pending") ]
+        )
+
+        LocalMemoStorage.applySync([], deletions: [id], cursor: "3999-01-01T00:00:00Z")
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(LocalMemoStorage.pendingChanges().contains { $0.id == id })
+        let record = try LocalMemoStorage.dbQueue.read { db in
+            try LocalMemoRecord.fetchOne(db, key: id)
+        }
+        XCTAssertNil(record)
+        XCTAssertEqual(LocalMemoStorage.latestUpdatedAt(), "3999-01-01T00:00:00Z")
+    }
+
     func testQueueChangeAppearsInPendingChanges() throws {
         let id = UUID().uuidString
         let params: [String: ParamValue] = [

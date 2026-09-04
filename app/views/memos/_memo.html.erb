@@ -115,7 +115,17 @@ compact = local_assigns.fetch(:compact, false)
       # Phase 5 (decision 7): minimal title/category/summary/tags editing
       # only - see MemosController#update.
       %>
-      <%= link_to "Edit", edit_memo_path(memo), class: "inline-block mt-4 text-sm text-blue-700 dark:text-blue-400" %>
+      <div class="mt-4 flex items-center gap-4">
+        <%= link_to "Edit", edit_memo_path(memo), class: "text-sm text-blue-700 dark:text-blue-400" %>
+        <% if hotwire_native_app? %>
+          <button type="button" data-action="bridge--privacy-transition#deleteMemo"
+            class="text-sm text-red-600 dark:text-red-400">Delete memo</button>
+        <% else %>
+          <%= button_to "Delete memo", memo_path(memo), method: :delete,
+            data: { turbo_confirm: "Delete this memo permanently? This cannot be undone.", turbo_frame: "_top" },
+            class: "text-sm text-red-600 dark:text-red-400 bg-transparent border-0 p-0 cursor-pointer" %>
+        <% end %>
+      </div>
     <% end %>
   </div>
 <% end %>

@@ -58,6 +58,27 @@ export default class extends BridgeComponent {
     this.send("preview", { memoId: this.element.dataset.memoId, kind: event.currentTarget.dataset.kind, index: Number(event.currentTarget.dataset.index || 0) }, () => {})
   }
 
+  async deleteMemo() {
+    const memoId = this.element.dataset.memoId
+    if (!confirm("Delete this memo permanently from Arya and this device? This cannot be undone.")) return
+
+    this.status("Deleting memo…")
+    try {
+      const response = await fetch(`/memos/${memoId}.json`, {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Accept": "application/json", "X-CSRF-Token": this.csrfToken }
+      })
+      if (!response.ok) return this.status("Memo could not be deleted. Device content was left intact.")
+
+      // Server first: never remove irreplaceable private content if the
+      // authenticated deletion fails. Sync tombstones retry this cleanup.
+      this.send("clearLocalMemo", { memoId }, () => window.Turbo.visit("/memos"))
+    } catch (_) {
+      this.status("Memo could not be deleted. Device content was left intact.")
+    }
+  }
+
   status(message) { if (this.hasStatusTarget) this.statusTarget.textContent = message }
   get csrfToken() { return document.querySelector('meta[name="csrf-token"]')?.content || "" }
 }

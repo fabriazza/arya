@@ -51,6 +51,23 @@ class LocalMemoStorageTest {
     }
 
     @Test
+    fun applySyncDeletesManifestPendingChangeAndAdvancesCursor() = runBlocking {
+        val id = UUID.randomUUID().toString()
+        val file = LocalMemoStorage.attachmentFile(context, id, "image", "jpg").apply { writeBytes(byteArrayOf(1)) }
+        LocalMemoStorage.registerAttachment(context, id, file, "image")
+        LocalMemoStorage.queueChange(
+            context, "PATCH", "/memos/$id",
+            mapOf("memo[id]" to ParamValue.Str(id), "memo[title]" to ParamValue.Str("pending"))
+        )
+
+        LocalMemoStorage.applySync(context, emptyList(), listOf(id), "3999-01-01T00:00:00Z")
+
+        assertFalse(file.exists())
+        assertFalse(LocalMemoStorage.pendingChanges(context).any { it.id == id })
+        assertEquals("3999-01-01T00:00:00Z", LocalMemoStorage.latestUpdatedAt(context))
+    }
+
+    @Test
     fun queueChangeAppearsInPendingChanges() = runBlocking {
         val id = UUID.randomUUID().toString()
         val params = mapOf(

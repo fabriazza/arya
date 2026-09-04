@@ -28,14 +28,15 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // Native counterpart: iOS `SyncComponent.swift`, Android `SyncComponent.kt`.
 // Protocol (all web -> native, native replies via callback):
 //   "pullState"      {}                       -> { updatedSince }
-//   "applyPull"      { memos: [...] }         -> { pulled: N }
+//   "applyPull"      { memos, deletions, cursor } -> { pulled: N }
 //   "pendingChanges" {}                       -> { changes: [{ id, method, path, params }] }
 //   "pushResult"     { id, success }          -> {} (ack)
 //   "queueChange"    { method, path, params } -> {} (ack) - offline-create fallback
 //
 // Metadata-only, both directions (PLAN.md decision 3): the pull fetch hits
 // GET /memos/sync.json (see MemosController#sync / sync.json.jbuilder),
-// which never includes text_content or attachment URLs; pushed changes
+// whose `{ memos, deletions, cursor }` response never includes text_content
+// or attachment URLs; pushed changes
 // are exactly the fields the local-mode create/edit forms already permit
 // (title/category/summary/tags/content_type/privacy_mode/id - see
 // Memo's no_text_content_when_local/no_attachments_when_local guards).
@@ -58,8 +59,10 @@ export default class extends BridgeComponent {
       if (updatedSince) url.searchParams.set("updated_since", updatedSince)
 
       fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" })
-        .then((response) => (response.ok ? response.json() : []))
-        .then((memos) => this.send("applyPull", { memos }, () => this.pushPending()))
+        .then((response) => (response.ok ? response.json() : { memos: [], deletions: [], cursor: null }))
+        .then((payload) => this.send("applyPull", {
+          memos: payload.memos ?? [], deletions: payload.deletions ?? [], cursor: payload.cursor
+        }, () => this.pushPending()))
         .catch(() => this.pushPending())
     })
   }

@@ -5,6 +5,7 @@ class User < ApplicationRecord
          :recoverable, :rememberable, :validatable
 
   has_many :memos, dependent: :destroy
+  has_many :memo_deletions, dependent: :destroy
 
   THEME_PREFERENCES = %w[device light dark].freeze
 

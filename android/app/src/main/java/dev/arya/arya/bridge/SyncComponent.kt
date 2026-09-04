@@ -15,7 +15,11 @@ import kotlinx.serialization.Serializable
 import android.util.Log
 
 @Serializable
-private data class ApplyPullMessageData(val memos: List<SyncMemoPayload>)
+private data class ApplyPullMessageData(
+    val memos: List<SyncMemoPayload>,
+    val deletions: List<String> = emptyList(),
+    val cursor: String? = null
+)
 
 @Serializable
 private data class PushResultMessageData(val id: String, val success: Boolean)
@@ -60,7 +64,7 @@ private class AckReply
  *
  * Protocol (see sync_controller.js for the full step-by-step):
  *   web -> native "pullState"      {}                       -> { updatedSince }
- *   web -> native "applyPull"      { memos }                -> { pulled }
+ *   web -> native "applyPull"      { memos, deletions, cursor } -> { pulled }
  *   web -> native "pendingChanges" {}                       -> { changes }
  *   web -> native "pushResult"     { id, success }          -> {} (ack)
  *   web -> native "queueChange"    { method, path, params } -> {} (ack)
@@ -97,8 +101,8 @@ class SyncComponent(
         val data = message.data<ApplyPullMessageData>() ?: return
 
         scope.launch {
-            LocalMemoStorage.applyPull(context, data.memos)
-            Log.i("AryaSync", "pulled ${data.memos.size}")
+            LocalMemoStorage.applySync(context, data.memos, data.deletions, data.cursor)
+            Log.i("AryaSync", "pulled ${data.memos.size}, deleted ${data.deletions.size}")
             replyTo("applyPull", ApplyPullReply(data.memos.size))
         }
     }

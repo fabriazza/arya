@@ -3,6 +3,7 @@ package dev.arya.arya.ondevice
 import android.content.Context
 import androidx.room.Room
 import androidx.room.migration.Migration
+import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
@@ -27,6 +28,11 @@ object LocalMemoStorage {
         override fun migrate(db: SupportSQLiteDatabase) {
             db.execSQL("ALTER TABLE local_memos ADD COLUMN searchText TEXT")
             db.execSQL("ALTER TABLE local_memos ADD COLUMN embeddingVersion TEXT")
+        }
+    }
+    private val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS sync_state (`key` TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(`key`))")
         }
     }
     private fun memoDirectory(context: Context, memoId: String): File {
@@ -190,7 +196,7 @@ object LocalMemoStorage {
      * after a native transfer finalization confirmation - see
      * `PrivacyTransitionComponent`. Never called speculatively/on failure. */
     suspend fun clearManifest(context: Context, memoId: String) {
-        memoDirectory(context, memoId).deleteRecursively()
+        File(File(context.filesDir, "AryaMemos"), memoId).deleteRecursively()
         database(context).localMemoDao().delete(memoId)
         LocalSemanticSearch.delete(memoId)
     }
@@ -211,7 +217,7 @@ object LocalMemoStorage {
                 context.applicationContext,
                 LocalMemoDatabase::class.java,
                 "local_memos.db"
-            ).addMigrations(MIGRATION_1_2).build().also { db = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { db = it }
         }
 
     suspend fun saveSearchText(context: Context, memoId: String, text: String) {
@@ -242,42 +248,54 @@ object LocalMemoStorage {
      * `MemosController#sync`'s `updated_since` param). `null` triggers a
      * full pull (e.g. first launch, or a fresh install).
      */
-    suspend fun latestUpdatedAt(context: Context): String? {
-        val value = database(context).localMemoDao().latestUpdatedAtRaw()
-        return value.takeIf { it.isNotEmpty() }
+    suspend fun latestUpdatedAt(context: Context): String? =
+        database(context).syncStateDao().cursor()
+
+    /** Applies a cursor-bounded server page. Tombstones remove metadata,
+     * pending pushes, private files, and semantic vectors before cursor
+     * advancement, so interrupted syncs safely replay the same page. */
+    suspend fun applySync(
+        context: Context,
+        memos: List<SyncMemoPayload>,
+        deletions: List<String>,
+        cursor: String?
+    ) {
+        deletions.forEach { id -> File(File(context.filesDir, "AryaMemos"), id).deleteRecursively() }
+
+        val db = database(context)
+        db.withTransaction {
+            val dao = db.localMemoDao()
+            for (memo in memos) {
+                val existing = dao.find(memo.id) ?: LocalMemoRecord.empty(memo.id)
+                dao.upsert(
+                    existing.copy(
+                        title = memo.title,
+                        category = memo.category,
+                        summary = memo.summary,
+                        tags = Json.encodeToString(memo.tags),
+                        privacyMode = memo.privacyMode,
+                        contentType = memo.contentType,
+                        processingStatus = memo.processingStatus,
+                        createdAt = memo.createdAt,
+                        updatedAt = memo.updatedAt,
+                        embeddingVersion = null,
+                        syncState = "synced",
+                        pendingMethod = null,
+                        pendingPath = null,
+                        pendingParams = null,
+                        lastSyncError = null
+                    )
+                )
+            }
+            deletions.forEach { dao.delete(it) }
+            cursor?.let { db.syncStateDao().upsert(SyncStateRecord("cursor", it)) }
+        }
+        deletions.forEach { LocalSemanticSearch.delete(it) }
     }
 
-    /**
-     * Upserts a pull payload (see `SyncMemoPayload`) into the local index.
-     * A pull always reflects server-confirmed state, so this also clears
-     * any pending-push bookkeeping for that id - even if the row started
-     * life as a `queueChange`-created placeholder (the create it was
-     * queuing has now visibly succeeded server-side).
-     */
+    /** Compatibility helper for callers/tests that only apply upserts. */
     suspend fun applyPull(context: Context, memos: List<SyncMemoPayload>) {
-        val dao = database(context).localMemoDao()
-        for (memo in memos) {
-            val existing = dao.find(memo.id) ?: LocalMemoRecord.empty(memo.id)
-            dao.upsert(
-                existing.copy(
-                    title = memo.title,
-                    category = memo.category,
-                    summary = memo.summary,
-                    tags = Json.encodeToString(memo.tags),
-                    privacyMode = memo.privacyMode,
-                    contentType = memo.contentType,
-                    processingStatus = memo.processingStatus,
-                    createdAt = memo.createdAt,
-                    updatedAt = memo.updatedAt,
-                    embeddingVersion = null,
-                    syncState = "synced",
-                    pendingMethod = null,
-                    pendingPath = null,
-                    pendingParams = null,
-                    lastSyncError = null
-                )
-            )
-        }
+        applySync(context, memos, emptyList(), memos.maxOfOrNull { it.updatedAt })
     }
 
     /**
