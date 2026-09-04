@@ -1021,3 +1021,13 @@ worked end-to-end and needed no rework.
   (`GenerateEmbeddingJob`), so no cloud-side rework is needed here; the
   *local* embedding step still needs to consume the `description`s
   already being stored in local SQLite's `metadata` column.
+
+---
+
+# Arya — Phase 8 (Semantic Search) — Complete
+
+Detailed approved plan and implementation record: `plans/phase8.md`.
+
+Implemented one-box, all-memo text/voice search with no user-facing mode selector. Server search uses OpenAI `text-embedding-3-small` + pgvector cosine HNSW: Cloud vectors include server-held content; Full Privacy vectors include synchronized title/category/tags/summary only. Hotwire Native also runs private `multilingual-e5-small` Q8_0 (384 dimensions) against sqlite-vec and richer device-only `searchText`; browser/native JS merges server/device ranks with Reciprocal Rank Fusion and memo-UUID deduplication.
+
+Native implementation adds non-destructive GRDB/Room migrations, E5 checksum verification and model deletion, lazy versioned re-indexing, offline-created memo metadata hydration, conversion cleanup/re-index hooks, ephemeral on-device Whisper query recording, iOS SQLiteVec 0.0.14, and Android's isolated `:semanticsearch` JNI module (llama.cpp + SQLite 3.46.1 + sqlite-vec v0.1.9). Verification: Rails 104 tests/324 assertions; iOS 31 test methods including real multilingual E5 inference; Android 7 JVM + 23 connected real-device tests; all green.
