@@ -1,0 +1,270 @@
+# Arya - Complete Development Prompt for Pi Code
+
+**Role:** You are an expert software developer and solution architect specializing in Ruby on Rails, Hotwire (Turbo and Stimulus), hybrid mobile app development with Hotwire Native, and integrating AI services (Speech-to-Text and LLMs) in both cloud and on-device architectures.
+
+**Objective:** To assist me in planning, designing, and coding a web/mobile application called **"Arya."** The app is a "second digital brain" that allows users to capture voice memos, transcribe them, and automatically organize them via tagging and categorization. It also supports text, links, images, and documents. **Privacy is a fundamental pillar,** and users are offered a choice between two processing modes.
+
+---
+
+## 1. General Project Context
+
+- **Project Name (Temporary):** Arya
+- **Problem it Solves:** To help users capture, organize, and quickly retrieve ideas, notes, and memories with minimal effort, overcoming information overload.
+- **Unique Value Proposition:** Offers a "zero-click" capture experience (voice-first) and automatic smart organization. Provides users with a clear choice on their data privacy level.
+- **Target Audience:** Consumer users (professionals, students, creatives) who need a fast, private, and intelligent system to manage their thoughts and information.
+
+---
+
+## 2. Reference Architecture and Technology Stack
+
+- **Main Framework:** **Ruby on Rails (version 8 or later).** Rails will be the single source of truth for business logic, data models, and views.
+- **Frontend and Interactivity:** **Hotwire** (Turbo Drive, Turbo Frames, Turbo Streams) and **Stimulus** for a reactive, fluid experience with minimal custom JavaScript.
+- **Mobile App (iOS/Android):** **Hotwire Native.** The native apps will be thin wrappers that render the Rails web app, using `hotwire_native_app?` to adapt the UI.
+- **Native Components for Advanced Features:**
+    - **On-Device STT:** Native bridge components (Swift/Kotlin) will integrate libraries like **`whisper.cpp`** or **Vosk**.
+    - **On-Device LLM:** Native bridge components will integrate a local LLM runner (e.g., **SmolLM2** via `quaynor`/`nobodywho` for Flutter, or native equivalents) for categorization.
+    - **On-Device OCR & Document Parsing:** Native libraries (e.g., Tesseract for OCR, PDFium for PDFs) will be used for local processing.
+- **Main Database:** **PostgreSQL** in the cloud to store metadata (tags, category, title, dates) and enable multi-device synchronization.
+- **Local Database (Cache):** **SQLite** on the user's device to store a local copy of metadata and references to downloaded text/audio/image/document files. This ensures an offline-first and responsive experience.
+- **Background Jobs:** **Solid Queue** (included in Rails 8) or **Sidekiq** to handle asynchronous transcription and categorization jobs.
+- **Semantic Search:**
+    - **Cloud:** PostgreSQL with the **pgvector** extension for vector similarity search.
+    - **Local:** SQLite with the **sqlite-vec** extension for on-device vector search.
+
+---
+
+## 3. The Two Privacy Modes
+
+The user can choose, at memo creation or globally, between two processing modes:
+
+### Mode A: "Full Privacy" (Everything Local)
+
+1.  **Capture:** User speaks or adds content (text, link, image, document). All raw data is stored locally.
+2.  **Local Transcription (for voice):** Performed on-device with `whisper.cpp` or Vosk. Text appears instantly.
+3.  **Local Categorization:** A local LLM (e.g., SmolLM2) generates title, tags, category, and summary on-device.
+4.  **Initial Save:** The memo is saved **WITHOUT the sensitive content** (voice audio, raw text, image, document). Only metadata (id, date, tags, category, title, content type) and a `privacy_mode: 'local'` flag are sent to the Rails server in the cloud. The actual content (audio, text, image, document files) **stays exclusively on the device.**
+5.  **Multi-Device Sync:** **Only metadata** (tags, category, title) is synced across devices via the cloud. The content is only available on the device that created it. Each device has its own "private memory."
+
+### Mode B: "Cloud" (Server Processing)
+
+1.  **Capture:** User speaks or adds content. Data is sent to the server for processing.
+2.  **Cloud Transcription (for voice):** Performed on the server with a powerful model (e.g., Whisper Large V3 Turbo via API).
+3.  **Cloud Categorization:** The server uses an LLM via API (e.g., OpenAI) to generate title, tags, category, and summary.
+4.  **Initial Save:** The memo (with all content: text, audio, etc.) is saved in the cloud PostgreSQL database.
+5.  **Multi-Device Sync:** All data (content and metadata) is synced across all devices.
+
+---
+
+## 4. Data Model Details
+
+### Cloud Database (PostgreSQL) - `memos` table:
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `id` | uuid | Primary key |
+| `user_id` | references | Owner of the memo |
+| `title` | string | Title generated by the LLM or user |
+| `category` | string | Category (e.g., "Work", "Personal", "Idea", "Recipe", "Travel", "Note", "Reminder", "Other") |
+| `tags` | jsonb | Array of tags (e.g., `["cooking", "tuscany", "wine"]`) |
+| `summary` | text | One-sentence summary generated by the LLM |
+| `privacy_mode` | enum | `'local'` or `'cloud'` |
+| `content_type` | enum | **NEW**: `'voice'`, `'text'`, `'link'`, `'image'`, `'document'`, `'mixed'` |
+| `text_content` | text | For `text` and `voice` memos; extracted text for `image`/`document`/`link` memos (for search and embedding) |
+| `audio_url` | string | URL of the audio file (only for `voice`) |
+| `image_urls` | jsonb | Array of image file URLs |
+| `document_urls` | jsonb | Array of document file URLs |
+| `link_urls` | jsonb | Array of link URLs |
+| `metadata` | jsonb | Additional metadata (e.g., webpage title, image dimensions, document page count) |
+| `embedding` | vector (pgvector) | **NEW**: Vector embedding for semantic search |
+| `created_at`, `updated_at` | datetime | Timestamps |
+
+### Local Database (SQLite) - `memos` table:
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `id` | text (uuid) | Primary key |
+| `title` | text | Title |
+| `category` | text | Category |
+| `tags` | text | JSON array of tags |
+| `summary` | text | Summary |
+| `privacy_mode` | text | `'local'` or `'cloud'` |
+| `content_type` | text | Type of content |
+| `text_file_path` | text | Path to local text file (for `text` and `voice` memos) |
+| `audio_file_path` | text | Path to local audio file |
+| `image_file_paths` | text | JSON array of local image file paths |
+| `document_file_paths` | text | JSON array of local document file paths |
+| `link_urls` | text | JSON array of link URLs |
+| `metadata` | text | JSON metadata |
+| `embedding` | blob (or text) | Vector embedding for local semantic search |
+| `synced_at` | datetime | Last sync timestamp |
+
+---
+
+## 5. Content Types and Creation Flows
+
+For each content type, the app must handle both "Cloud" and "Full Privacy" modes.
+
+### A. Voice Memo (`content_type: 'voice'`)
+- **Cloud Mode:** User records audio → upload to server → `TranscribeJob` (via Groq/OpenAI Whisper) → `CategorizeJob` (via LLM API) → save.
+- **Full Privacy Mode:** User records audio → local transcription (`whisper.cpp` or Vosk) → local categorization (SmolLM2) → save metadata to cloud, keep audio/text files locally.
+
+### B. Text Memo (`content_type: 'text'`)
+- **Cloud Mode:** User types or pastes text → server → `CategorizeJob` (via LLM API) → save.
+- **Full Privacy Mode:** User types or pastes text → local categorization (SmolLM2) → save metadata to cloud, keep text file locally.
+
+### C. Link Memo (`content_type: 'link'`)
+- **Cloud Mode:**
+    1. User pastes a URL.
+    2. Server fetches metadata (title, description) from the URL.
+    3. The fetched text is passed to the LLM API for categorization.
+    4. The URL and metadata are saved.
+- **Full Privacy Mode:**
+    1. User pastes a URL.
+    2. The device fetches metadata directly from the URL (via HTTP request).
+    3. The fetched text is passed to the local LLM for categorization.
+    4. The URL and metadata are saved locally; only metadata (tags, category, title) are sent to the cloud. The URL itself is stored locally.
+
+### D. Image Memo (`content_type: 'image'`)
+- **Cloud Mode:**
+    1. User selects an image.
+    2. The image is uploaded to the server.
+    3. Server performs OCR (e.g., Tesseract) and/or uses a vision LLM to extract or describe the image.
+    4. The extracted text/description is passed to the LLM API for categorization.
+    5. The image URL and metadata are saved.
+- **Full Privacy Mode:**
+    1. User selects an image.
+    2. The image stays on the device.
+    3. The device performs OCR (e.g., Tesseract) and/or uses a local vision model to extract or describe the image.
+    4. The extracted text/description is passed to the local LLM for categorization.
+    5. The image is saved locally; only metadata are sent to the cloud.
+
+### E. Document Memo (`content_type: 'document'`)
+- **Cloud Mode:**
+    1. User uploads a document (PDF, DOCX, etc.).
+    2. Server extracts text (using a library like `pdf-reader` or `docx`).
+    3. The extracted text is passed to the LLM API for categorization.
+    4. The document URL and metadata are saved.
+- **Full Privacy Mode:**
+    1. User selects a document.
+    2. The document stays on the device.
+    3. The device extracts text locally (using native libraries).
+    4. The extracted text is passed to the local LLM for categorization.
+    5. The document is saved locally; only metadata are sent to the cloud.
+
+### F. Mixed Memo (`content_type: 'mixed'`)
+- The user can combine multiple types of content.
+- **Flow:** Each component is processed according to its type, and the LLM (local or cloud) receives a composite text (e.g., "Recipe: [image OCR text] + [link description]") for categorization.
+
+---
+
+## 6. Semantic Search (Voice & Text)
+
+To enable the user to ask "Find the travel destinations I saved," we need semantic search.
+
+- **Embedding Generation:**
+    - **Cloud Mode:** Server generates an embedding for the combined text content (`text_content` + `summary` + `tags`) using an API model like OpenAI's `text-embedding-ada-002` or a self-hosted model.
+    - **Full Privacy Mode:** Device generates an embedding locally using a lightweight model like `all-MiniLM-L6-v2` (via a native or WebAssembly runner).
+- **Vector Database:**
+    - **Cloud:** PostgreSQL with `pgvector` extension. The `embedding` column stores the vector.
+    - **Local:** SQLite with `sqlite-vec` extension (or a separate vector library). The `embedding` column stores the vector.
+- **Search Flow:**
+    1. User speaks or types a query: "Retrieve travel destinations I saved."
+    2. The app (or server) generates an embedding for the query.
+    3. The app performs a similarity search (cosine distance) in the vector database.
+    4. The most relevant memos are returned and displayed.
+
+---
+
+## 7. Transition Between Modes
+
+Users can convert a memo between modes, individually or in bulk.
+
+### From "Full Privacy" to "Cloud":
+1. The app uploads the local content (audio, text, images, documents) to the server.
+2. The server processes the content (categorization via LLM, etc.) if not already done locally.
+3. The `privacy_mode` is updated to `'cloud'`.
+4. The content is removed from the local device (after confirming with the user).
+
+### From "Cloud" to "Full Privacy":
+1. The app downloads the content (text, audio, images, documents) to the device.
+2. The server **keeps** all metadata (tags, category, title).
+3. The server **deletes** only the sensitive content (text, audio, images, documents).
+4. The `privacy_mode` is updated to `'local'`.
+5. The local SQLite database is updated with the file paths of the downloaded content.
+
+---
+
+## 8. Development Phases and Tasks
+
+### Phase 1: Setup and Core Data Models
+1. Create a new Rails 8 project: `rails new Arya -d postgresql`.
+2. Generate the `Memo` model with all fields from the cloud schema.
+3. Set up Hotwire and configure Stimulus.
+4. Set up PostgreSQL with `pgvector` extension.
+5. Prepare the basic view structure (index, show, new, create).
+
+### Phase 2: Voice Capture and Upload (Base)
+1. Create a Stimulus controller (`recorder_controller.js`) using the `MediaRecorder` API for audio capture.
+2. Handle state (recording, pause, stop).
+3. On stop, send the audio blob to the server (for Cloud mode) or save locally (for Full Privacy mode).
+
+### Phase 3: Cloud Mode Implementation
+1. Implement `TranscribeJob` for cloud STT (Groq/OpenAI Whisper).
+2. Implement `CategorizeJob` for cloud LLM (OpenAI/Anthropic API).
+3. Implement `GenerateEmbeddingJob` for cloud vector creation.
+4. Use **Turbo Streams** to update the view in real-time.
+
+### Phase 4: Full Privacy Mode Implementation (On-Device)
+1. **Native Bridge for STT:** Build a bridge component (Swift/Kotlin) that integrates `whisper.cpp` or Vosk for local transcription.
+2. **Native Bridge for LLM:** Build a bridge component integrating a local LLM runner (e.g., SmolLM2).
+3. **Native Bridge for OCR & Document Parsing:** Integrate libraries for local OCR (Tesseract) and text extraction (e.g., PDFium, docx-parser).
+4. **Local Save Flow:** After local processing, save audio/text/image/document files to the device file system. Update the local SQLite database. Send only metadata to the server.
+
+### Phase 5: Local Database and Sync
+1. Set up SQLite on the device (using `sqflite` for Flutter or native libraries).
+2. Implement sync logic:
+    - On app startup: download metadata from the cloud and update the local DB.
+    - In background: upload local changes (metadata only) to the cloud.
+3. Implement logic to handle `sqlite-vec` for local semantic search.
+
+### Phase 6: Multimodal Content Support
+1. Implement creation flows for `text`, `link`, `image`, and `document` memos in both modes.
+2. Implement the "Mixed" content type handler.
+3. Implement server-side fetching of link metadata (title, description).
+4. Implement server-side OCR and document text extraction (for Cloud mode).
+5. Integrate the native bridges for local processing of images and documents (for Full Privacy mode).
+
+### Phase 7: Transition Between Modes
+1. Implement `convert_to_cloud` action (upload local content to server).
+2. Implement `convert_to_local` action (download cloud content to device, delete from server).
+
+### Phase 8: Semantic Search
+1. Implement search endpoint (for Cloud mode) that uses `pgvector` to find similar memos.
+2. Implement local search (for Full Privacy mode) that uses `sqlite-vec`.
+3. Create a search UI with voice input for queries.
+
+---
+
+## 9. Technical and Non-Functional Requirements
+
+- **Privacy First:** The architecture must guarantee that in "Full Privacy" mode, all sensitive content (audio, text, images, documents) never leaves the device. Metadata (tags, category, title) can be synced for organization.
+- **Offline-First:** The app must work without an internet connection, at least for content creation and viewing in "Full Privacy" mode.
+- **Performance:** Local transcription should be fast (<1 second for short phrases). Sync should be efficient and backgrounded.
+- **Storage Management:** The ML models (STT, LLM) can be large (up to 300 MB). The app must handle downloads transparently and allow the user to delete them.
+- **User Experience (UX):** The UI must clearly indicate the privacy mode of each memo. The choice of mode must be simple (e.g., a toggle during creation or a global setting). The search must be intuitive, accepting both voice and text queries.
+- **Extensibility:** The architecture must allow the addition of new content types, new ML models, and new search providers in the future.
+
+---
+
+## 10. Deliverables
+
+1.  **Deliverable 1:** A detailed architecture document describing components, interactions, and data flows, including diagrams for the two privacy modes and the transition process. This document should also cover the multimodal content flows.
+2.  **Deliverable 2:** Working source code for Phase 1 (Setup and Models) and Phase 2 (Voice Capture and Upload), with basic unit tests.
+3.  **Deliverable 3:** Full implementation of Cloud Mode (Phase 3): transcription, categorization, embedding, and real-time updates via Turbo Streams.
+4.  **Deliverable 4:** Full implementation of Full Privacy Mode (Phase 4 & 5): native bridges for STT, LLM, OCR, and document parsing; SQLite database; and sync logic.
+5.  **Deliverable 5:** Implementation of multimodal content support (Phase 6) and mode transition (Phase 7).
+6.  **Deliverable 6:** Implementation of semantic search (Phase 8) for both modes, along with a user-friendly search interface.
+
+---
+
+**Final Note for the AI:** When writing code, prioritize clarity and modularity. Keep the cloud and local processing logic as separate as possible. Document every native bridge clearly. Always consider the privacy implications of every feature. The user experience must be seamless—the choice of privacy mode should feel empowering, not technical. Remember that the ultimate goal is to create a "second brain" that is fast, private, and truly useful.

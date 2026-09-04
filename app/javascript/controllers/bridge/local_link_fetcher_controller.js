@@ -42,7 +42,7 @@ export default class extends BridgeComponent {
     // Phase 7: persist the raw URLs (and their fetched title/description)
     // into the local content manifest - like typed text, a link has no
     // separate raw file and no way to be reconstructed later except by
-    // storing the URL itself (see PHASE7_ARCHITECTURE.md §5).
+    // storing the URL itself (see plans/phase7.md, architecture mapping §5).
     if (this.hasMemoIdTarget) {
       const links = urls.map((url, index) => ({ url, title: results[index]?.title || "", description: results[index]?.description || "" }))
       this.send("registerLinks", { memoId: this.memoIdTarget.value, links }, () => {})

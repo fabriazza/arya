@@ -115,7 +115,7 @@ enum LocalMemoStorage {
     // `metadata["links"]`) have no separate file and no cloud job that can
     // regenerate them later, so - like typed text - they must be persisted
     // verbatim into the manifest as soon as `bridge--local_link_fetcher`
-    // fetches them (see PHASE7_ARCHITECTURE.md §5).
+    // fetches them (see plans/phase7.md, architecture mapping §5).
     static func registerLinks(memoId: String, entries: [(url: String, title: String, description: String)]) {
         guard !entries.isEmpty else { return }
 

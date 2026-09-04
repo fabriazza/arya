@@ -39,7 +39,7 @@ import kotlin.coroutines.resume
  * viewer via a `FileProvider` content:// URI (see AndroidManifest.xml /
  * res/xml/file_paths.xml), and `transfer` performs the entire capability-
  * authenticated multipart upload/download itself. See
- * PHASE7_ARCHITECTURE.md for the full transfer protocol.
+ * plans/phase7.md for the full transfer protocol.
  */
 class PrivacyTransitionComponent(
     name: String,

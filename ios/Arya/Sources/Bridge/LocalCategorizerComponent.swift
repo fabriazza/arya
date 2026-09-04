@@ -68,7 +68,7 @@ final class LocalCategorizerComponent: BridgeComponent {
     }
 
     // Phase 7: persists the literal typed-text field (content_type "text")
-    // into the local content manifest - see PHASE7_ARCHITECTURE.md §5 and
+    // into the local content manifest - see plans/phase7.md, architecture mapping §5 and
     // `LocalMemoStorage.writeText`. Every other capture source has a raw
     // file a cloud job can re-derive text from later; typed text has none,
     // so it must be stored verbatim here to survive a future Local ->

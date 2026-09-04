@@ -80,7 +80,7 @@ export default class extends BridgeComponent {
   // transcript/OCR/document text (all reproducible server-side from their
   // own re-uploaded file), so it's the one piece of "sourceText" that must
   // be persisted verbatim into the local content manifest for a future
-  // Local -> Cloud transfer (see PHASE7_ARCHITECTURE.md §5). Re-registers
+  // Local -> Cloud transfer (see plans/phase7.md, architecture mapping §5). Re-registers
   // on every organize() call (idempotent overwrite), not just once.
   registerTypedText() {
     if (!this.enabled || !this.hasMemoIdTarget) return
