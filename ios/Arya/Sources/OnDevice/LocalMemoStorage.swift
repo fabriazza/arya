@@ -84,6 +84,8 @@ enum LocalMemoStorage {
 
         updateManifest(memoId: memoId) { record in
             record.textFilePath = textPath
+            record.searchText = text
+            record.embeddingVersion = nil
             record.audioFilePath = audioPath
             record.imageFilePaths = Self.jsonArray(imagePaths)
             record.documentFilePaths = Self.jsonArray(documentPaths)
@@ -177,6 +179,7 @@ enum LocalMemoStorage {
         try? dbQueue.write { db in
             _ = try LocalMemoRecord.deleteOne(db, key: memoId)
         }
+        Task { await LocalSemanticSearch.shared.delete(memoId: memoId) }
     }
 
     // MARK: - Phase 5: on-device SQLite index + sync
@@ -227,7 +230,45 @@ enum LocalMemoStorage {
                 t.column("lastSyncError", .text)
             }
         }
+        migrator.registerMigration("addSemanticSearchFields") { db in
+            try db.alter(table: "local_memos") { t in
+                t.add(column: "searchText", .text)
+                t.add(column: "embeddingVersion", .text)
+            }
+        }
         return migrator
+    }
+
+    static func saveSearchText(memoId: String, text: String) {
+        updateManifest(memoId: memoId) { record in
+            record.searchText = text
+            record.embeddingVersion = nil
+        }
+    }
+
+    static func markEmbeddingVersion(memoId: String, version: String) {
+        updateManifest(memoId: memoId) { $0.embeddingVersion = version }
+    }
+
+    static func invalidateEmbeddingVersions() {
+        try? dbQueue.write { db in
+            try db.execute(sql: "UPDATE local_memos SET embeddingVersion = NULL WHERE privacyMode = 'local'")
+        }
+    }
+
+    static func localRecords() -> [LocalMemoRecord] {
+        (try? dbQueue.read { db in
+            try LocalMemoRecord.filter(Column("privacyMode") == "local").fetchAll(db)
+        }) ?? []
+    }
+
+    static func localRecords(ids: [String]) -> [LocalMemoRecord] {
+        guard !ids.isEmpty else { return [] }
+        let records = (try? dbQueue.read { db in
+            try LocalMemoRecord.filter(ids.contains(Column("id"))).fetchAll(db)
+        }) ?? []
+        let byId = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+        return ids.compactMap { byId[$0] }
     }
 
     /// Highest `updated_at` this device has confirmed synced from the
@@ -260,6 +301,7 @@ enum LocalMemoStorage {
                 record.processingStatus = memo.processingStatus
                 record.createdAt = memo.createdAt
                 record.updatedAt = memo.updatedAt
+                record.embeddingVersion = nil
                 record.syncState = "synced"
                 record.pendingMethod = nil
                 record.pendingPath = nil
@@ -300,6 +342,13 @@ enum LocalMemoStorage {
 
         try? dbQueue.write { db in
             var record = (try LocalMemoRecord.fetchOne(db, key: id)) ?? LocalMemoRecord.empty(id: id)
+            if case .string(let value)? = params["memo[title]"] { record.title = value }
+            if case .string(let value)? = params["memo[category]"] { record.category = value }
+            if case .string(let value)? = params["memo[summary]"] { record.summary = value }
+            if case .string(let value)? = params["memo[privacy_mode]"] { record.privacyMode = value }
+            if case .string(let value)? = params["memo[content_type]"] { record.contentType = value }
+            if case .array(let values)? = params["memo[tags][]"] { record.tags = LocalMemoRecord.encodeTags(values) }
+            record.embeddingVersion = nil
             record.syncState = "pending"
             record.pendingMethod = method
             record.pendingPath = path
@@ -448,6 +497,8 @@ struct LocalMemoRecord: Codable, FetchableRecord, PersistableRecord {
     var linkUrls: String
     var metadata: String
     var embedding: Data?
+    var searchText: String?
+    var embeddingVersion: String?
     var createdAt: String?
     var updatedAt: String?
     var syncState: String
@@ -462,6 +513,7 @@ struct LocalMemoRecord: Codable, FetchableRecord, PersistableRecord {
             privacyMode: nil, contentType: nil, processingStatus: nil,
             textFilePath: nil, audioFilePath: nil, imageFilePaths: "[]",
             documentFilePaths: "[]", linkUrls: "[]", metadata: "{}", embedding: nil,
+            searchText: nil, embeddingVersion: nil,
             createdAt: nil, updatedAt: nil, syncState: "synced",
             pendingMethod: nil, pendingPath: nil, pendingParams: nil, lastSyncError: nil
         )

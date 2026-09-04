@@ -22,7 +22,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             DocumentPickerComponent.self,
             LocalLinkFetcherComponent.self,
             SyncComponent.self,
-            PrivacyTransitionComponent.self
+            PrivacyTransitionComponent.self,
+            SemanticSearchComponent.self
         ])
 
         // See AryaWebViewController/ImmersivePaths - hides the native

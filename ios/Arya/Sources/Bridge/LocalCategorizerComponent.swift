@@ -3,6 +3,7 @@ import HotwireNative
 
 private struct CategorizeMessageData: Decodable {
     let text: String
+    let memoId: String
     // Phase 6 decision 7: the on-device image classifier's semantic
     // description (what an image depicts, not what it says) - kept
     // separate from `text` (literal extracted/typed text) all the way
@@ -48,6 +49,11 @@ final class LocalCategorizerComponent: BridgeComponent {
         guard let data: CategorizeMessageData = message.data() else { return }
         let imageDescription = data.imageDescription ?? ""
         guard !data.text.isEmpty || !imageDescription.isEmpty else { return }
+
+        LocalMemoStorage.saveSearchText(
+            memoId: data.memoId,
+            text: [data.text, imageDescription.isEmpty ? nil : "Image content: \(imageDescription)"].compactMap { $0 }.joined(separator: "\n")
+        )
 
         Task {
             do {
