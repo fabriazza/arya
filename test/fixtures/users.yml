@@ -1,7 +1,14 @@
 one:
   email: one@example.com
   encrypted_password: <%= Devise::Encryptor.digest(User, "password123") %>
+  admin: false
 
 two:
   email: two@example.com
   encrypted_password: <%= Devise::Encryptor.digest(User, "password123") %>
+  admin: false
+
+admin:
+  email: admin@example.com
+  encrypted_password: <%= Devise::Encryptor.digest(User, "password123") %>
+  admin: true

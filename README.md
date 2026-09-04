@@ -70,6 +70,24 @@ Solid Queue uses its own `queue` database in development (see
 `config/database.yml` / `config/queue.yml`), separate from the primary app
 database, mirroring the production multi-db setup.
 
+### Job monitoring
+
+Mission Control Jobs is mounted at `/jobs` in development and production.
+It can inspect queues, jobs, failures, and workers, and can retry or discard
+jobs. Access requires a signed-in Devise user with `admin: true`; ordinary
+users receive `404 Not Found`.
+
+Promote an existing account explicitly from a trusted production shell after
+deployment (there is no automatic first-user promotion or web-admin toggle):
+
+```bash
+RAILS_ENV=production ADMIN_EMAIL=operator@example.com \
+  bin/rails runner 'User.find_by!(email: ENV.fetch("ADMIN_EMAIL")).update!(admin: true)'
+```
+
+Use the equivalent command inside the deployed app container when deploying
+with Kamal. Keep admin assignment out of signup and account-update parameters.
+
 ## Tests
 
 ```bash

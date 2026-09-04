@@ -1,5 +1,6 @@
 Rails.application.routes.draw do
   devise_for :users, controllers: { registrations: "registrations" }
+  mount MissionControl::Jobs::Engine, at: "/jobs"
   resource :settings, only: %i[show update]
   get "search", to: "search#index", as: :search
   get "search/results", to: "search#results", as: :search_results
