@@ -53,7 +53,7 @@ currently-active implementation plan):
 
 ```bash
 bin/setup                     # bundle install + db:prepare (app + queue DBs)
-cp .env.example .env           # fill in GROQ_API_KEY / OPENAI_API_KEY
+cp .env.example .env           # fill in API keys; ADMIN_EMAIL is optional
 ```
 
 Without real API keys, cloud-mode jobs still run safely: they catch the
@@ -72,21 +72,33 @@ database, mirroring the production multi-db setup.
 
 ### Job monitoring
 
-Mission Control Jobs is mounted at `/jobs` in development and production.
-It can inspect queues, jobs, failures, and workers, and can retry or discard
-jobs. Access requires a signed-in Devise user with `admin: true`; ordinary
-users receive `404 Not Found`.
+Mission Control Jobs is mounted at [`/jobs`](http://localhost:3000/jobs) in
+development and at `/jobs` in production. It can inspect queues, jobs,
+failures, and workers, and can retry or discard jobs.
 
-Promote an existing account explicitly from a trusted production shell after
-deployment (there is no automatic first-user promotion or web-admin toggle):
+Access reuses normal Devise authentication. HTTP Basic authentication is
+disabled: user must sign in through application and have `admin: true`.
+Guests are redirected to sign-in; signed-in non-admin users receive
+`404 Not Found`.
+
+No signup can create an admin. First register or identify normal account, set
+`ADMIN_EMAIL` to that account's email (see `.env.example`), then promote it
+explicitly from trusted shell:
 
 ```bash
+# Development
+ADMIN_EMAIL=operator@example.com \
+  bin/rails runner 'User.find_by!(email: ENV.fetch("ADMIN_EMAIL")).update!(admin: true)'
+
+# Production
 RAILS_ENV=production ADMIN_EMAIL=operator@example.com \
   bin/rails runner 'User.find_by!(email: ENV.fetch("ADMIN_EMAIL")).update!(admin: true)'
 ```
 
-Use the equivalent command inside the deployed app container when deploying
-with Kamal. Keep admin assignment out of signup and account-update parameters.
+Run production command inside deployed app container when using Kamal. Setting
+`ADMIN_EMAIL` alone does nothing; command is intentionally one-off. Keep admin
+assignment out of signup and account-update parameters. After promotion, sign
+in normally and open `/jobs`.
 
 ## Tests
 
