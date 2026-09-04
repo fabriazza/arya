@@ -15,20 +15,11 @@ class GenerateEmbeddingJob < ApplicationJob
     memo.update!(processing_status: :generating_embedding)
     memo.broadcast_replace_to(memo)
 
-    text = [ memo.text_content, memo.summary, Array(memo.tags).join(" "), image_descriptions(memo) ]
-      .reject(&:blank?)
-      .join("\n")
-    vector = Embedder.new.embed(text)
+    vector = Embedder.new.embed(MemoEmbeddingInput.for(memo))
 
     memo.update!(embedding: vector, processing_status: :done)
     memo.broadcast_replace_to(memo)
   rescue EmbeddingError => e
     fail_memo!(memo, e)
-  end
-
-  private
-
-  def image_descriptions(memo)
-    Array(memo.metadata["images"]).filter_map { |entry| entry["description"] }.join(" ")
   end
 end

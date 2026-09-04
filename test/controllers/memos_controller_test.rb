@@ -158,7 +158,7 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     sign_in @user
 
     assert_difference("Memo.count") do
-      assert_no_enqueued_jobs do
+      assert_enqueued_with(job: GenerateMetadataEmbeddingJob) do
         post memos_url, params: {
           memo: {
             title: "Private thought",

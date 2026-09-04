@@ -22,6 +22,16 @@ class GroqTranscriptionClient
   def transcribe(memo)
     raise TranscriptionError, "memo has no attached audio" unless memo.audio.attached?
 
+    transcribe_audio(
+      io: StringIO.new(memo.audio.download),
+      content_type: memo.audio.content_type,
+      filename: memo.audio.filename.to_s
+    )
+  end
+
+  # Transcribes ephemeral audio (for browser voice search) without creating
+  # an Active Storage blob or Memo.
+  def transcribe_audio(io:, content_type:, filename:)
     api_key = ENV["GROQ_API_KEY"]
     raise TranscriptionError, "GROQ_API_KEY is not set" if api_key.blank?
 
@@ -29,11 +39,7 @@ class GroqTranscriptionClient
       req.headers["Authorization"] = "Bearer #{api_key}"
       req.body = {
         model: MODEL,
-        file: Faraday::Multipart::FilePart.new(
-          StringIO.new(memo.audio.download),
-          memo.audio.content_type,
-          memo.audio.filename.to_s
-        )
+        file: Faraday::Multipart::FilePart.new(io, content_type, filename)
       }
     end
 

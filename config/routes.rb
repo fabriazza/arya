@@ -1,6 +1,9 @@
 Rails.application.routes.draw do
   devise_for :users, controllers: { registrations: "registrations" }
   resource :settings, only: %i[show update]
+  get "search", to: "search#index", as: :search
+  get "search/results", to: "search#results", as: :search_results
+  post "search/transcribe", to: "search#transcribe", as: :search_transcribe
   # Define your application routes per the DSL in https://guides.rubyonrails.org/routing.html
 
   resources :memos, only: %i[index show new create edit update] do

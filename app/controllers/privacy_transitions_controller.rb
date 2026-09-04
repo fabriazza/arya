@@ -66,6 +66,7 @@ class PrivacyTransitionsController < ApplicationController
         processing_status: :pending
       )
     end
+    GenerateMetadataEmbeddingJob.perform_later(memo.id)
     render json: { memo_id: memo.id, privacy_mode: memo.privacy_mode }
   end
 

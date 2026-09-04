@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_03_092715) do
+ActiveRecord::Schema[8.1].define(version: 2026_09_04_124623) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "vector"
@@ -63,6 +63,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_03_092715) do
     t.bigint "user_id", null: false
     t.index ["category"], name: "index_memos_on_category"
     t.index ["content_type"], name: "index_memos_on_content_type"
+    t.index ["embedding"], name: "index_memos_on_embedding_cosine", opclass: :vector_cosine_ops, where: "(embedding IS NOT NULL)", using: :hnsw
     t.index ["privacy_mode"], name: "index_memos_on_privacy_mode"
     t.index ["processing_status"], name: "index_memos_on_processing_status"
     t.index ["tags"], name: "index_memos_on_tags", using: :gin

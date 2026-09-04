@@ -67,7 +67,7 @@ export default class extends BridgeComponent {
 
     this.statusTarget.textContent = "Organizing on device…"
     return new Promise((resolve) => {
-      this.send("categorize", { text, imageDescription }, (message) => {
+      this.send("categorize", { text, imageDescription, memoId: this.memoIdTarget.value }, (message) => {
         this.applyCategorization(message.data ?? {})
         resolve()
       })

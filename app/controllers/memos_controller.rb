@@ -93,6 +93,7 @@ class MemosController < ApplicationController
 
     respond_to do |format|
       if @memo.update(attrs)
+        enqueue_embedding_refresh(@memo)
         format.html { redirect_to @memo, notice: "Memo was successfully updated." }
         format.json { head :no_content }
       else
@@ -186,9 +187,21 @@ class MemosController < ApplicationController
   # enqueues `CategorizeJob` only once every expected source has finished
   # (see `Memo#expected_extraction_sources`). A memo with only typed
   # text_content and nothing async pending skips straight to
-  # `CategorizeJob`, same as before this phase. Local mode is untouched —
-  # its processing happens on-device (Phase 4/5).
+  # `CategorizeJob`, same as before this phase. Local processing remains
+  # on-device; server only generates a vector from synchronized metadata.
   def enqueue_processing(memo)
-    CloudMemoProcessing.enqueue(memo)
+    if memo.cloud?
+      CloudMemoProcessing.enqueue(memo)
+    else
+      GenerateMetadataEmbeddingJob.perform_later(memo.id)
+    end
+  end
+
+  def enqueue_embedding_refresh(memo)
+    if memo.cloud?
+      GenerateEmbeddingJob.perform_later(memo.id)
+    else
+      GenerateMetadataEmbeddingJob.perform_later(memo.id)
+    end
   end
 end
