@@ -18,4 +18,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Arya"
-include(":app", ":whisper", ":aichat")
+include(":app", ":whisper", ":aichat", ":semanticsearch")

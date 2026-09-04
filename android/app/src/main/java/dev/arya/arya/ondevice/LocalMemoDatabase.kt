@@ -51,6 +51,8 @@ data class LocalMemoRecord(
     // this column yet. See PLAN.md decision 5: sqlite-vec itself (not just
     // its usage) is deferred whole-cloth to Phase 8.
     val embedding: ByteArray?,
+    val searchText: String?,
+    val embeddingVersion: String?,
     val createdAt: String?,
     val updatedAt: String?,
     // "synced" (mirrors server state, nothing to push) or "pending" (a
@@ -68,6 +70,7 @@ data class LocalMemoRecord(
             privacyMode = null, contentType = null, processingStatus = null,
             textFilePath = null, audioFilePath = null, imageFilePaths = "[]",
             documentFilePaths = "[]", linkUrls = "[]", metadata = "{}", embedding = null,
+            searchText = null, embeddingVersion = null,
             createdAt = null, updatedAt = null, syncState = "synced",
             pendingMethod = null, pendingPath = null, pendingParams = null, lastSyncError = null
         )
@@ -88,13 +91,22 @@ interface LocalMemoDao {
     @Query("SELECT * FROM local_memos WHERE syncState = 'pending'")
     suspend fun pending(): List<LocalMemoRecord>
 
+    @Query("SELECT * FROM local_memos WHERE privacyMode = 'local'")
+    suspend fun localRecords(): List<LocalMemoRecord>
+
+    @Query("SELECT * FROM local_memos WHERE id IN (:ids)")
+    suspend fun findAll(ids: List<String>): List<LocalMemoRecord>
+
+    @Query("UPDATE local_memos SET embeddingVersion = NULL WHERE privacyMode = 'local'")
+    suspend fun invalidateEmbeddingVersions()
+
     // Phase 7: removes a memo's manifest row after a confirmed transfer
     // finalization - see `LocalMemoStorage.clearManifest`.
     @Query("DELETE FROM local_memos WHERE id = :id")
     suspend fun delete(id: String)
 }
 
-@Database(entities = [ LocalMemoRecord::class ], version = 1, exportSchema = false)
+@Database(entities = [ LocalMemoRecord::class ], version = 2, exportSchema = false)
 abstract class LocalMemoDatabase : RoomDatabase() {
     abstract fun localMemoDao(): LocalMemoDao
 }

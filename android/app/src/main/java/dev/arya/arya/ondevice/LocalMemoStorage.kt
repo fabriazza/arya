@@ -2,6 +2,8 @@ package dev.arya.arya.ondevice
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
@@ -21,6 +23,12 @@ import java.io.File
  * alongside the Phase 4 file-path helpers.
  */
 object LocalMemoStorage {
+    private val MIGRATION_1_2 = object : Migration(1, 2) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE local_memos ADD COLUMN searchText TEXT")
+            db.execSQL("ALTER TABLE local_memos ADD COLUMN embeddingVersion TEXT")
+        }
+    }
     private fun memoDirectory(context: Context, memoId: String): File {
         val dir = File(File(context.filesDir, "AryaMemos"), memoId)
         dir.mkdirs()
@@ -158,7 +166,8 @@ object LocalMemoStorage {
                 metadata.put("links", array)
             }
             record.copy(
-                textFilePath = textPath, audioFilePath = audioPath,
+                textFilePath = textPath, searchText = text, embeddingVersion = null,
+                audioFilePath = audioPath,
                 imageFilePaths = Json.encodeToString(imagePaths), documentFilePaths = Json.encodeToString(documentPaths),
                 linkUrls = Json.encodeToString(linkUrls), metadata = metadata.toString()
             )
@@ -183,6 +192,7 @@ object LocalMemoStorage {
     suspend fun clearManifest(context: Context, memoId: String) {
         memoDirectory(context, memoId).deleteRecursively()
         database(context).localMemoDao().delete(memoId)
+        LocalSemanticSearch.delete(memoId)
     }
 
     private suspend fun updateManifest(context: Context, memoId: String, change: (LocalMemoRecord) -> LocalMemoRecord) {
@@ -201,8 +211,29 @@ object LocalMemoStorage {
                 context.applicationContext,
                 LocalMemoDatabase::class.java,
                 "local_memos.db"
-            ).build().also { db = it }
+            ).addMigrations(MIGRATION_1_2).build().also { db = it }
         }
+
+    suspend fun saveSearchText(context: Context, memoId: String, text: String) {
+        updateManifest(context, memoId) { it.copy(searchText = text, embeddingVersion = null) }
+    }
+
+    suspend fun markEmbeddingVersion(context: Context, memoId: String, version: String) {
+        updateManifest(context, memoId) { it.copy(embeddingVersion = version) }
+    }
+
+    suspend fun localRecords(context: Context): List<LocalMemoRecord> =
+        database(context).localMemoDao().localRecords()
+
+    suspend fun localRecords(context: Context, ids: List<String>): List<LocalMemoRecord> {
+        if (ids.isEmpty()) return emptyList()
+        val records = database(context).localMemoDao().findAll(ids).associateBy { it.id }
+        return ids.mapNotNull(records::get)
+    }
+
+    suspend fun invalidateEmbeddingVersions(context: Context) {
+        database(context).localMemoDao().invalidateEmbeddingVersions()
+    }
 
     /**
      * Highest `updated_at` this device has confirmed synced from the
@@ -238,6 +269,7 @@ object LocalMemoStorage {
                     processingStatus = memo.processingStatus,
                     createdAt = memo.createdAt,
                     updatedAt = memo.updatedAt,
+                    embeddingVersion = null,
                     syncState = "synced",
                     pendingMethod = null,
                     pendingPath = null,
@@ -279,8 +311,17 @@ object LocalMemoStorage {
         val id = (params["memo[id]"] as? ParamValue.Str)?.value ?: return
         val dao = database(context).localMemoDao()
         val existing = dao.find(id) ?: LocalMemoRecord.empty(id)
+        fun string(name: String) = (params[name] as? ParamValue.Str)?.value
+        val tags = (params["memo[tags][]"] as? ParamValue.Arr)?.value
         dao.upsert(
             existing.copy(
+                title = string("memo[title]") ?: existing.title,
+                category = string("memo[category]") ?: existing.category,
+                summary = string("memo[summary]") ?: existing.summary,
+                privacyMode = string("memo[privacy_mode]") ?: existing.privacyMode,
+                contentType = string("memo[content_type]") ?: existing.contentType,
+                tags = tags?.let { Json.encodeToString(it) } ?: existing.tags,
+                embeddingVersion = null,
                 syncState = "pending",
                 pendingMethod = method,
                 pendingPath = path,

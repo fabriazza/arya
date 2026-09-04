@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 /**
  * On-demand model download for the two on-device ML models (spec section 9:
@@ -25,8 +26,10 @@ object ModelDownloader {
      * WhisperWrapper and LlmWrapper already do, via their own coroutine
      * scopes).
      */
-    fun ensureDownloaded(url: String, destination: File) {
-        if (destination.exists() && destination.length() > 0) return
+    fun ensureDownloaded(url: String, destination: File, expectedSha256: String? = null) {
+        if (destination.exists() && destination.length() > 0 &&
+            (expectedSha256 == null || sha256(destination) == expectedSha256)) return
+        destination.delete()
 
         val tempFile = File(destination.parentFile, "${destination.name}.part")
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -47,10 +50,26 @@ object ModelDownloader {
                     }
                 }
             }
-            tempFile.renameTo(destination)
+            if (expectedSha256 != null) {
+                check(sha256(tempFile) == expectedSha256) { "Model checksum mismatch for $url" }
+            }
+            check(tempFile.renameTo(destination)) { "Could not promote downloaded model" }
         } finally {
             connection.disconnect()
             tempFile.delete()
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

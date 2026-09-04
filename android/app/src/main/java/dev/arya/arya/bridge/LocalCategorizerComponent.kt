@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
 @Serializable
-private data class CategorizeMessageData(val text: String, val imageDescription: String? = null)
+private data class CategorizeMessageData(val text: String, val imageDescription: String? = null, val memoId: String)
 
 @Serializable
 private data class RegisterTextMessageData(val memoId: String, val text: String)
@@ -57,6 +57,10 @@ class LocalCategorizerComponent(
 
         val context = delegate.destination.fragment.requireContext()
         scope.launch {
+            LocalMemoStorage.saveSearchText(
+                context, data.memoId,
+                listOf(data.text, imageDescription.takeIf { it.isNotEmpty() }?.let { "Image content: $it" }).filterNotNull().joinToString("\n")
+            )
             val categorization = try {
                 LlmWrapper(context).categorize(data.text, imageDescription)
             } catch (e: Exception) {

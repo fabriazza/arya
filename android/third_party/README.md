@@ -25,6 +25,13 @@ standalone) - no tests/tools/examples/docs/models.
   `ggml-org/llama.cpp`'s own `examples/llama.android/lib` - see that
   directory's own note for exact provenance)
 
+## `sqlite/` + `sqlite_vec/` - local semantic vector search
+
+- SQLite amalgamation: 3.46.1 from `sqlite-amalgamation-3460100.zip` (`sqlite3.c` SHA-256 `6c35bc5f7f85eac9c49928bacbb02bb694b547aabf69197e058cca245ad80e83`).
+- sqlite-vec: v0.1.9 release amalgamation (`sqlite-vec.c` SHA-256 `ba081a47fa02eadc3cf6b16c314b695b84081269349aac722b4efa338fe8fd85`).
+- Used by `:semanticsearch`, compiled statically into `libarya-semantic-search.so`; not loaded into Android framework SQLite/Room.
+- Embedding model: `TwinSunsLLC/multilingual-e5-small-gguf`, Q8_0, SHA-256 `e011debc1208e31bf7b6aebee2d9fc8bd2ca11694a77ed66ac9d0c9d0a877c93`; downloaded at runtime, never committed.
+
 ## Updating
 
 ```bash

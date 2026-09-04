@@ -16,6 +16,7 @@ import dev.arya.arya.bridge.LocalLinkFetcherComponent
 import dev.arya.arya.bridge.RecorderComponent
 import dev.arya.arya.bridge.SyncComponent
 import dev.arya.arya.bridge.PrivacyTransitionComponent
+import dev.arya.arya.bridge.SemanticSearchComponent
 
 // Registers the Phase 4 bridge components at app startup - see PLAN.md
 // Phase 4. Kotlin equivalent of iOS's
@@ -43,7 +44,8 @@ class AryaApplication : Application() {
             BridgeComponentFactory("document_picker", ::DocumentPickerComponent),
             BridgeComponentFactory("local_link_fetcher", ::LocalLinkFetcherComponent),
             BridgeComponentFactory("sync", ::SyncComponent),
-            BridgeComponentFactory("privacy_transition", ::PrivacyTransitionComponent)
+            BridgeComponentFactory("privacy_transition", ::PrivacyTransitionComponent),
+            BridgeComponentFactory("semantic_search", ::SemanticSearchComponent)
         )
 
         // See AryaWebFragment - hides the native title bar on every
