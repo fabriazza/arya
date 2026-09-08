@@ -42,7 +42,23 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_select "button", text: /Fetch link info/, count: 0
     assert_select "label", text: /Category|Summary|Tags/, count: 0
     assert_select "textarea[name='memo[text_content]']:not([disabled])", count: 1
-    assert_select "input[type=submit][value='Create memo']", count: 1
+    assert_select "[data-bridge--local-categorizer-target='modelProgressContainer'][hidden] progress[max='100']", count: 1
+    assert_select "input[type=submit][value='Create memo'][data-memo-form-target='submitButton'][data-turbo-submits-with='Creating…']", count: 1
+  end
+
+  test "edit renders the full capture form with a fixed privacy mode" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    get edit_memo_url(memo)
+
+    assert_response :success
+    assert_select "textarea[name='memo[text_content]']", text: memo.text_content
+    assert_select "input[name='memo[images][]']"
+    assert_select "input[name='memo[documents][]']"
+    assert_select "input[name='memo[link_urls][]']"
+    assert_select "input[type=radio][name='memo[privacy_mode]'][disabled]", count: 2
+    assert_select "input[type=submit][value='Save changes']"
   end
 
   test "invalid create re-renders new with errors" do
@@ -87,6 +103,19 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
         }
       end
     end
+  end
+
+  test "Turbo create redirects to the created memo instead of rendering a stream for a missing target" do
+    sign_in @user
+
+    assert_difference("Memo.count") do
+      post memos_url,
+        params: { memo: { privacy_mode: "cloud", text_content: "Turbo note" } },
+        headers: { "Accept" => Mime[:turbo_stream].to_s }
+    end
+
+    assert_response :see_other
+    assert_redirected_to memo_url(Memo.order(:created_at).last)
   end
 
   # Phase 6: content_type is inferred server-side for cloud-mode memos
@@ -181,6 +210,7 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     # LLM-derived metadata (title/category/tags/summary) - see Memo's
     # no_text_content_when_local validation (Phase 4).
     assert_nil memo.text_content
+    assert_nil memo.summary
   end
 
   test "local memo submitted with text_content is rejected (server-side privacy guard)" do
@@ -220,6 +250,8 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_includes ids, memos(:cloud_text).id
     assert_includes ids, memos(:local_voice).id
     assert_not_includes ids, memos(:other_user_cloud_text).id
+    local_payload = body.fetch("memos").find { |memo| memo["id"] == memos(:local_voice).id }
+    assert_nil local_payload["summary"]
   end
 
   test "sync payload is metadata-only - no text_content, no attachment URLs" do
@@ -290,36 +322,38 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
     assert_equal %w[one two three], memo.tags
   end
 
-  test "update (JSON, native bridge--sync push) returns 204 and applies the change" do
+  test "update (JSON, native bridge--sync push) returns 204 and applies the change without syncing a local summary" do
     sign_in @user
     memo = memos(:local_voice)
+    original_summary = memo.summary
 
-    patch memo_url(memo, format: :json), params: { memo: { title: "Renamed on-device", tags: [ "a", "b" ] } }
+    patch memo_url(memo, format: :json), params: {
+      memo: { title: "Renamed on-device", tags: [ "a", "b" ], summary: "private source copied by model" }
+    }
 
     assert_response :no_content
     memo.reload
     assert_equal "Renamed on-device", memo.title
     assert_equal %w[a b], memo.tags
+    assert_nil original_summary
+    assert_nil memo.summary
   end
 
-  test "update rejects unpermitted params (privacy_mode, content_type, text_content are not editable here)" do
+  test "update changes cloud content but cannot bypass the privacy transition workflow" do
     sign_in @user
     memo = memos(:cloud_text)
 
-    # `params.expect`'s strict permitted-params shape (Rails 8) raises on
-    # any key `memo_update_params` doesn't declare, rather than silently
-    # dropping it - so attempting to smuggle these in fails the whole
-    # request (400), rather than a redirect with the extra fields quietly
-    # ignored. Either way, they're not editable via this action.
-    patch memo_url(memo), params: {
-      memo: { privacy_mode: "local", content_type: "voice", text_content: "smuggled in" }
-    }
+    assert_enqueued_with(job: CategorizeJob) do
+      patch memo_url(memo), params: {
+        memo: { privacy_mode: "local", content_type: "voice", text_content: "Updated cloud text" }
+      }
+    end
 
-    assert_response :bad_request
+    assert_redirected_to memo_url(memo)
     memo.reload
     assert_equal "cloud", memo.privacy_mode
     assert_equal "text", memo.content_type
-    assert_equal "Milk, eggs, bread", memo.text_content
+    assert_equal "Updated cloud text", memo.text_content
   end
 
   test "update is scoped to the current user (404 for someone else's memo)" do
@@ -339,6 +373,18 @@ class MemosControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "form[action='#{memo_path(memos(:cloud_text))}'] button", text: "Delete memo"
+  end
+
+  test "native show exposes memo id to privacy transition actions" do
+    sign_in @user
+    memo = memos(:cloud_text)
+
+    get memo_url(memo), headers: { "User-Agent" => "Hotwire Native Android" }
+
+    assert_response :success
+    assert_select "[data-controller='bridge--privacy-transition'][data-memo-id='#{memo.id}']"
+    assert_select "a[href='#{edit_memo_path(memo)}'][data-turbo-frame='_top']", text: "Edit"
+    assert_select "button[data-action='bridge--privacy-transition#deleteMemo']", text: "Delete memo"
   end
 
   test "destroy deletes owned memo, records tombstone, and removes transfer capabilities" do

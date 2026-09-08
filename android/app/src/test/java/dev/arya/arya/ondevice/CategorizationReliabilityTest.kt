@@ -31,6 +31,35 @@ class CategorizationReliabilityTest {
     }
 
     @Test
+    fun sanitizeCorrectsObviousPersonalCategoryAndRepeatedCategoryTags() {
+        val result = CategorizationReliability.sanitize(
+            categorization(
+                title = "Gatto che salta",
+                category = "Work",
+                tags = listOf("Work", "Work", "Work"),
+                summary = "Il mio gatto salta in casa"
+            ),
+            text = "Il mio gatto che domenica saltava simpatico in casa",
+            imageDescription = ""
+        )
+
+        assertEquals("Personal", result.category)
+        assertEquals(listOf("gatto", "domenica", "saltava", "simpatico", "casa"), result.tags)
+    }
+
+    @Test
+    fun sanitizeDeduplicatesUsefulModelTags() {
+        val result = CategorizationReliability.sanitize(
+            categorization(category = "Recipe", tags = listOf("Pasta", "pasta", "Recipe", "tomato")),
+            text = "Pasta recipe",
+            imageDescription = ""
+        )
+
+        assertEquals("Recipe", result.category)
+        assertEquals(listOf("Pasta", "tomato"), result.tags)
+    }
+
+    @Test
     fun mergeKeepsFirstNonBlankFieldAcrossAttempts() {
         val firstAttempt = categorization(title = "", category = "Work", tags = emptyList(), summary = "First summary")
         val secondAttempt = categorization(title = "Second title", category = "Personal", tags = listOf("a"), summary = "")

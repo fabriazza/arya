@@ -16,6 +16,14 @@ private struct RegisterTextMessageData: Decodable {
     let text: String
 }
 
+private struct ReadTextMessageData: Decodable {
+    let memoId: String
+}
+
+private struct ReadTextReply: Encodable {
+    let text: String
+}
+
 private struct AckReply: Encodable {}
 
 /// Native counterpart of
@@ -40,6 +48,8 @@ final class LocalCategorizerComponent: BridgeComponent {
             handleCategorize(message)
         case "registerText":
             handleRegisterText(message)
+        case "readText":
+            handleReadText(message)
         default:
             break
         }
@@ -77,5 +87,10 @@ final class LocalCategorizerComponent: BridgeComponent {
         guard let data: RegisterTextMessageData = message.data() else { return }
         LocalMemoStorage.writeText(memoId: data.memoId, text: data.text)
         reply(to: "registerText", with: AckReply())
+    }
+
+    private func handleReadText(_ message: Message) {
+        guard let data: ReadTextMessageData = message.data() else { return }
+        reply(to: "readText", with: ReadTextReply(text: LocalMemoStorage.localText(memoId: data.memoId)))
     }
 }

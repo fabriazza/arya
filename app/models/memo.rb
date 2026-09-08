@@ -3,7 +3,8 @@ class Memo < ApplicationRecord
   has_many :transfer_capabilities, dependent: :destroy
 
   # See spec section 3 ("The Two Privacy Modes"):
-  # - local: "Full Privacy" — raw content stays on device, only metadata synced.
+  # - local: "Full Privacy" — raw content and generated summary stay on device;
+  #   only title/category/tags are synced.
   # - cloud: content is processed and stored server-side.
   enum :privacy_mode, { local: 0, cloud: 1 }, default: :cloud
 
@@ -65,6 +66,7 @@ class Memo < ApplicationRecord
   # Local-mode memos must never carry raw content server-side; only
   # metadata (title, category, tags, summary) may be synced (spec section 3).
   validate :no_attachments_when_local
+  validate :no_summary_when_local
 
   # Spec section 3, Mode A step 4 explicitly calls raw transcript/typed text
   # "sensitive content" alongside audio/image/document files - it must never
@@ -125,8 +127,8 @@ class Memo < ApplicationRecord
 
     # Phase 6: a link's URL (and its fetched title/description) is raw
     # user-added content just like audio/images/documents - spec section 3
-    # says local mode keeps content on-device, only metadata (title/
-    # category/tags/summary) syncs to the cloud. `bridge--local_link_fetcher`
+    # says local mode keeps content on-device; only title/category/tags sync
+    # to the cloud. `bridge--local_link_fetcher`
     # fetches link metadata natively for local mode; the URL itself is
     # never meant to reach this column server-side.
     if link_urls.present?
@@ -139,6 +141,14 @@ class Memo < ApplicationRecord
 
     if text_content.present?
       errors.add(:base, "local (Full Privacy) memos must not store raw text content on the server")
+    end
+  end
+
+  def no_summary_when_local
+    return unless local?
+
+    if summary.present?
+      errors.add(:base, "local (Full Privacy) memos must not store generated summaries on the server")
     end
   end
 

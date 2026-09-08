@@ -1,10 +1,10 @@
 package dev.arya.arya.bridge
 
+import android.util.Log
 import dev.hotwire.core.bridge.BridgeComponent
 import dev.hotwire.core.bridge.BridgeDelegate
 import dev.hotwire.core.bridge.Message
 import dev.hotwire.navigation.destinations.HotwireDestination
-import dev.arya.arya.ondevice.Categorization
 import dev.arya.arya.ondevice.LlmWrapper
 import dev.arya.arya.ondevice.LocalMemoStorage
 import kotlinx.coroutines.CoroutineScope
@@ -17,7 +17,26 @@ import kotlinx.serialization.Serializable
 private data class CategorizeMessageData(val text: String, val imageDescription: String? = null, val memoId: String)
 
 @Serializable
+private data class CategorizeReply(
+    val state: String,
+    val progress: Int? = null,
+    val downloadedBytes: Long? = null,
+    val totalBytes: Long? = null,
+    val title: String? = null,
+    val category: String? = null,
+    val tags: List<String> = emptyList(),
+    val summary: String? = null,
+    val error: String? = null
+)
+
+@Serializable
 private data class RegisterTextMessageData(val memoId: String, val text: String)
+
+@Serializable
+private data class ReadTextMessageData(val memoId: String)
+
+@Serializable
+private data class ReadTextReply(val text: String)
 
 @Serializable
 private class RegisterTextAckReply
@@ -47,6 +66,7 @@ class LocalCategorizerComponent(
         when (message.event) {
             "categorize" -> handleCategorize(message)
             "registerText" -> handleRegisterText(message)
+            "readText" -> handleReadText(message)
         }
     }
 
@@ -61,12 +81,52 @@ class LocalCategorizerComponent(
                 context, data.memoId,
                 listOf(data.text, imageDescription.takeIf { it.isNotEmpty() }?.let { "Image content: $it" }).filterNotNull().joinToString("\n")
             )
-            val categorization = try {
-                LlmWrapper(context).categorize(data.text, imageDescription)
+            try {
+                val categorization = LlmWrapper(context).categorize(
+                    data.text,
+                    imageDescription,
+                    onDownloadProgress = { downloadedBytes, totalBytes ->
+                        val progress = if (totalBytes > 0) {
+                            ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
+                        } else {
+                            null
+                        }
+                        scope.launch {
+                            replyTo(
+                                "categorize",
+                                CategorizeReply(
+                                    state = "downloading",
+                                    progress = progress,
+                                    downloadedBytes = downloadedBytes,
+                                    totalBytes = totalBytes.takeIf { it > 0 }
+                                )
+                            )
+                        }
+                    },
+                    onModelLoading = {
+                        scope.launch { replyTo("categorize", CategorizeReply(state = "loading")) }
+                    },
+                    onModelReady = {
+                        scope.launch { replyTo("categorize", CategorizeReply(state = "organizing")) }
+                    }
+                )
+                replyTo(
+                    "categorize",
+                    CategorizeReply(
+                        state = "complete",
+                        title = categorization.title,
+                        category = categorization.category,
+                        tags = categorization.tags,
+                        summary = categorization.summary
+                    )
+                )
             } catch (e: Exception) {
-                Categorization(title = "", category = "Other", tags = emptyList(), summary = "")
+                Log.e("AryaCategorizer", "On-device categorization failed", e)
+                replyTo(
+                    "categorize",
+                    CategorizeReply(state = "error", error = e.message ?: "Unknown model error")
+                )
             }
-            replyTo("categorize", categorization)
         }
     }
 
@@ -82,6 +142,14 @@ class LocalCategorizerComponent(
         scope.launch {
             LocalMemoStorage.writeText(context, data.memoId, data.text)
             replyTo("registerText", RegisterTextAckReply())
+        }
+    }
+
+    private fun handleReadText(message: Message) {
+        val data = message.data<ReadTextMessageData>() ?: return
+        val context = delegate.destination.fragment.requireContext()
+        scope.launch {
+            replyTo("readText", ReadTextReply(LocalMemoStorage.localText(context, data.memoId)))
         }
     }
 }

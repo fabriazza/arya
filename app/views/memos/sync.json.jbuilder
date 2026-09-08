@@ -8,7 +8,7 @@ json.memos do
     json.title memo.title
     json.category memo.category
     json.tags memo.tags
-    json.summary memo.summary
+    json.summary memo.cloud? ? memo.summary : nil
     json.privacy_mode memo.privacy_mode
     json.content_type memo.content_type
     json.processing_status memo.processing_status

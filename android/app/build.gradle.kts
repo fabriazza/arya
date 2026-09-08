@@ -19,14 +19,12 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Rails dev server base URL - see PLAN.md "Base URL" / README
-        // "Mobile shells". Real-device testing is this project's primary
-        // manual target, so default to the current LAN development host.
-        // 10.0.2.2 only works inside an emulator and left physical-device
-        // builds on Hotwire's progress screen forever. Override via
-        // -PAryaServerUrl=http://10.0.2.2:3000 when using an emulator.
+        // Rails dev server base URL - see README "Mobile shells". Default
+        // targets an adb reverse tunnel, which is stable for USB devices even
+        // when the Mac's LAN address changes. Run `adb reverse tcp:3000
+        // tcp:3000` before launch. Emulators can override with 10.0.2.2.
         val serverUrl = (project.findProperty("AryaServerUrl") as String?)
-            ?: "http://192.168.1.95:3000"
+            ?: "http://localhost:3000"
         buildConfigField("String", "ARYA_SERVER_URL", "\"$serverUrl\"")
     }
 

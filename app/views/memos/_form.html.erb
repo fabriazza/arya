@@ -1,11 +1,12 @@
 <%
 # Generate memo id before native captures so sandbox files have stable key.
 memo_id = memo.id.presence || SecureRandom.uuid
+persisted = memo.persisted?
 %>
 <%= form_with model: memo, class: "space-y-4 memo-form", data: {
   controller: "memo-form capture recorder bridge--recorder bridge--local-categorizer bridge--image-picker bridge--document-picker bridge--local-link-fetcher local-privacy-guard",
   recorder_privacy_mode_value: memo.privacy_mode,
-  arya_memo_create_form: "true",
+  arya_memo_create_form: (!persisted).to_s,
   action: [
     "submit->memo-form#submit",
     "bridge--recorder:transcribed->bridge--local-categorizer#organize",
@@ -30,29 +31,37 @@ memo_id = memo.id.presence || SecureRandom.uuid
     bridge__local_link_fetcher_target: "memoId"
   } %>
 
+  <% if persisted %>
+    <%= f.hidden_field :privacy_mode %>
+  <% end %>
   <fieldset class="privacy-switch">
-    <legend>Privacy mode</legend>
+    <legend>Privacy mode<%= " (change from memo detail)" if persisted %></legend>
     <div class="privacy-switch__track">
       <label class="privacy-switch__option">
-        <%= f.radio_button :privacy_mode, "cloud", data: {
+        <%= f.radio_button :privacy_mode, "cloud", disabled: persisted, data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           bridge__image_picker_target: "privacyRadio", bridge__document_picker_target: "privacyRadio",
+          bridge__local_categorizer_target: "privacyRadio",
           capture_target: "privacyRadio", memo_form_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
         <span>☁️ Cloud</span>
       </label>
       <label class="privacy-switch__option">
-        <%= f.radio_button :privacy_mode, "local", data: {
+        <%= f.radio_button :privacy_mode, "local", disabled: persisted, data: {
           recorder_target: "privacyRadio", bridge__recorder_target: "privacyRadio",
           bridge__image_picker_target: "privacyRadio", bridge__document_picker_target: "privacyRadio",
+          bridge__local_categorizer_target: "privacyRadio",
           capture_target: "privacyRadio", memo_form_target: "privacyRadio",
           local_privacy_guard_target: "privacyRadio", action: "change->local-privacy-guard#sync"
         } %>
         <span>🔒 Private</span>
       </label>
     </div>
-    <p class="privacy-switch__hint">Cloud uses secure server processing. Private keeps content and AI processing on device.</p>
+    <p class="privacy-switch__hint">
+      Cloud uses secure server processing. Private keeps content and AI processing on device.
+      <% if persisted %>Use “Move content” on memo detail to change mode safely.<% end %>
+    </p>
   </fieldset>
 
   <%= f.hidden_field :content_type, data: { bridge__local_categorizer_target: "contentType" } %>
@@ -71,6 +80,9 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <section class="capture-card">
     <p class="capture-card__title">Voice capture</p>
+    <% if memo.cloud? && memo.audio.attached? %>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-1">Current audio: <%= memo.audio.filename %></p>
+    <% end %>
     <button type="button" aria-label="Start voice recording" aria-pressed="false"
       data-action="recorder#toggle bridge--recorder#toggle"
       data-recorder-target="recordButton" data-bridge--recorder-target="recordButton"
@@ -89,6 +101,9 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <section class="capture-card">
     <p class="capture-card__title">Image capture</p>
+    <% if memo.cloud? && memo.images.attached? %>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-1"><%= pluralize(memo.images.count, "existing image") %></p>
+    <% end %>
     <input type="file" name="memo[images][]" multiple accept="image/*" class="hidden"
       data-capture-target="imageInput" data-local-privacy-guard-target="cloudOnlyField">
     <button type="button" data-action="capture#pickImage bridge--image-picker#pick"
@@ -104,6 +119,9 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <section class="capture-card">
     <p class="capture-card__title">Document capture</p>
+    <% if memo.cloud? && memo.documents.attached? %>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-1"><%= pluralize(memo.documents.count, "existing document") %></p>
+    <% end %>
     <input type="file" name="memo[documents][]" multiple class="hidden"
       data-capture-target="documentInput" data-local-privacy-guard-target="cloudOnlyField">
     <button type="button" data-action="capture#pickDocument bridge--document-picker#pick"
@@ -118,10 +136,12 @@ memo_id = memo.id.presence || SecureRandom.uuid
   <section class="capture-card" data-controller="repeatable-field">
     <p class="capture-card__title">Links</p>
     <div data-repeatable-field-target="container">
-      <input type="url" name="memo[link_urls][]" placeholder="https://…"
-        class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
-        data-local-privacy-guard-target="privateContentField"
-        data-bridge--local-link-fetcher-target="urlInput">
+      <% (memo.link_urls.presence || [""]).each do |url| %>
+        <input type="url" name="memo[link_urls][]" value="<%= url %>" placeholder="https://…"
+          class="border border-gray-300 dark:border-white/10 dark:bg-white/5 dark:text-white rounded p-2 w-full mb-1"
+          data-local-privacy-guard-target="privateContentField"
+          data-bridge--local-link-fetcher-target="urlInput">
+      <% end %>
     </div>
     <template data-repeatable-field-target="template">
       <input type="url" name="memo[link_urls][]" placeholder="https://…"
@@ -137,11 +157,24 @@ memo_id = memo.id.presence || SecureRandom.uuid
 
   <%# AI-generated metadata stays hidden; cloud or on-device pipeline fills it. %>
   <%= f.hidden_field :category, data: { bridge__local_categorizer_target: "categoryField" } %>
-  <%= f.hidden_field :summary, data: { bridge__local_categorizer_target: "summaryField" } %>
-  <div data-bridge--local-categorizer-target="tagsContainer"></div>
-  <p data-bridge--local-categorizer-target="status" class="text-sm text-gray-500 dark:text-gray-400"></p>
+  <%= f.hidden_field :summary, data: {
+    bridge__local_categorizer_target: "summaryField", local_privacy_guard_target: "privateContentField"
+  } %>
+  <div data-bridge--local-categorizer-target="tagsContainer">
+    <% memo.tags.each do |tag| %>
+      <%= hidden_field_tag "memo[tags][]", tag %>
+    <% end %>
+  </div>
+  <p data-bridge--local-categorizer-target="status" role="status" aria-live="polite"
+     class="text-sm text-gray-500 dark:text-gray-400"></p>
+  <div data-bridge--local-categorizer-target="modelProgressContainer" hidden>
+    <progress data-bridge--local-categorizer-target="modelProgress" max="100" value="0"
+              class="w-full h-2" aria-label="On-device AI model download"></progress>
+  </div>
 
   <div class="memo-form__submit">
-    <%= f.submit "Create memo", class: "w-full px-4 py-3 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow" %>
+    <%= f.submit persisted ? "Save changes" : "Create memo",
+      data: { memo_form_target: "submitButton", turbo_submits_with: persisted ? "Saving…" : "Creating…" },
+      class: "w-full px-4 py-3 rounded bg-gradient-to-r from-blue-400 via-emerald-400 to-cyan-300 text-black font-semibold hover:shadow-[0_0_20px_2px_rgba(16,185,129,0.35)] transition-shadow disabled:opacity-60 disabled:cursor-not-allowed" %>
   </div>
 <% end %>
