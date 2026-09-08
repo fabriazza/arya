@@ -37,17 +37,35 @@ import { BridgeComponent } from "@hotwired/hotwire-native-bridge"
 // Android `LocalCategorizerComponent.kt`). Protocol:
 //   web -> native "categorize" { text, imageDescription }
 //   native -> web reply         { title, category, tags, summary }
+//   web -> native "readText"   { memoId }
+//   native -> web reply         { text }
 const LABELS = { voice: "Transcript", image: "Image OCR text", document: "Document text", link: "Link", text: "Text" }
 
 export default class extends BridgeComponent {
   static component = "local_categorizer"
   static targets = [
     "status", "titleField", "categoryField", "summaryField",
-    "tagsContainer", "sourceText", "imageDescription", "contentType", "memoId"
+    "tagsContainer", "sourceText", "imageDescription", "contentType", "memoId", "privacyRadio",
+    "modelProgressContainer", "modelProgress"
   ]
 
   connect() {
     super.connect()
+    this.loadLocalText()
+  }
+
+  loadLocalText() {
+    if (!this.enabled || !this.isLocalMode || !this.hasMemoIdTarget) return
+
+    const field = this.typedTextField
+    if (!field || field.value.trim()) return
+
+    this.send("readText", { memoId: this.memoIdTarget.value }, ({ data }) => {
+      // Do not overwrite text entered while native storage was loading.
+      if (field.value.trim()) return
+      field.value = data?.text || ""
+      if (field.value) this.statusTarget.textContent = "Private text loaded from this device."
+    })
   }
 
   // Invoked directly (button click) or chained automatically when a
@@ -65,10 +83,37 @@ export default class extends BridgeComponent {
     this.registerTypedText()
     if (!this.enabled || (!text && !imageDescription)) return Promise.resolve()
 
-    this.statusTarget.textContent = "Organizing on device…"
-    return new Promise((resolve) => {
+    this.statusTarget.textContent = "Preparing on-device AI…"
+    return new Promise((resolve, reject) => {
       this.send("categorize", { text, imageDescription, memoId: this.memoIdTarget.value }, (message) => {
-        this.applyCategorization(message.data ?? {})
+        const data = message.data ?? {}
+
+        if (data.state === "downloading") {
+          this.showDownloadProgress(data)
+          return
+        }
+        if (data.state === "loading") {
+          this.hideDownloadProgress()
+          this.statusTarget.textContent = "Loading on-device AI model…"
+          return
+        }
+        if (data.state === "organizing") {
+          this.hideDownloadProgress()
+          this.statusTarget.textContent = "Organizing memo on device…"
+          return
+        }
+        if (data.state === "error") {
+          this.hideDownloadProgress()
+          const error = data.error || "Unknown model error"
+          this.statusTarget.textContent = `On-device organization failed: ${error}. Tap Create memo to retry.`
+          reject(new Error(error))
+          return
+        }
+
+        // Replies without a state remain compatible with iOS, which sends
+        // the categorization object directly.
+        this.hideDownloadProgress()
+        this.applyCategorization(data)
         resolve()
       })
     })
@@ -85,11 +130,19 @@ export default class extends BridgeComponent {
   registerTypedText() {
     if (!this.enabled || !this.hasMemoIdTarget) return
 
-    const field = this.sourceTextTargets.find((el) => el.dataset.contentType === "text")
+    const field = this.typedTextField
     const text = field?.value?.trim() || ""
     if (!text) return
 
     this.send("registerText", { memoId: this.memoIdTarget.value, text }, () => {})
+  }
+
+  get typedTextField() {
+    return this.sourceTextTargets.find((el) => el.dataset.contentType === "text")
+  }
+
+  get isLocalMode() {
+    return this.privacyRadioTargets.find((radio) => radio.checked)?.value === "local"
   }
 
   // Which sourceText-bearing sections actually have content right now,
@@ -118,6 +171,29 @@ export default class extends BridgeComponent {
       .filter((el) => el.value?.trim())
       .map((el) => `${LABELS[el.dataset.contentType] || "Text"}: ${el.value.trim()}`)
       .join("\n\n")
+  }
+
+  showDownloadProgress({ progress, downloadedBytes, totalBytes }) {
+    if (this.hasModelProgressContainerTarget) this.modelProgressContainerTarget.hidden = false
+    if (this.hasModelProgressTarget) {
+      if (Number.isFinite(progress)) this.modelProgressTarget.value = progress
+      else this.modelProgressTarget.removeAttribute("value")
+    }
+
+    const downloaded = this.formatMegabytes(downloadedBytes)
+    const total = this.formatMegabytes(totalBytes)
+    const percentage = Number.isFinite(progress) ? ` — ${progress}%` : ""
+    const size = total ? ` (${downloaded} / ${total} MB)` : downloaded ? ` (${downloaded} MB)` : ""
+    this.statusTarget.textContent = `Downloading on-device AI model${percentage}${size}. This happens only once.`
+  }
+
+  hideDownloadProgress() {
+    if (this.hasModelProgressContainerTarget) this.modelProgressContainerTarget.hidden = true
+  }
+
+  formatMegabytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return ""
+    return (bytes / 1024 / 1024).toFixed(1)
   }
 
   applyCategorization({ title, category, tags, summary }) {

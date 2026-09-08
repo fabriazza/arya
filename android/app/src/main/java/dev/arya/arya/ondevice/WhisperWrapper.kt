@@ -2,6 +2,8 @@ package dev.arya.arya.ondevice
 
 import android.content.Context
 import com.whispercpp.whisper.WhisperContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -22,7 +24,10 @@ class WhisperWrapper(private val context: Context) {
         whisperContext?.let { return it }
 
         val modelFile = File(ModelDownloader.modelsDir(context), "ggml-base.bin")
-        ModelDownloader.ensureDownloaded(MODEL_URL, modelFile)
+        // Bridge messages arrive on Main. Keep model network/file I/O off it.
+        withContext(Dispatchers.IO) {
+            ModelDownloader.ensureDownloaded(MODEL_URL, modelFile)
+        }
 
         val context = WhisperContext.createContextFromFile(modelFile.absolutePath)
         whisperContext = context

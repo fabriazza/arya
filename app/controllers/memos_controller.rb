@@ -55,6 +55,10 @@ class MemosController < ApplicationController
 
   def create
     @memo = current_user.memos.build(memo_params)
+    @memo.link_urls = Array(@memo.link_urls).reject(&:blank?)
+    # A generated summary can reproduce private source text verbatim. Keep it
+    # device-only for Full Privacy memos; only title/category/tags sync.
+    @memo.summary = nil if @memo.local?
     # Phase 6 decision 5: content_type is no longer trusted from the client
     # for cloud-mode memos - it's inferred here from which content sources
     # are actually present in the request (exactly one -> that type, more
@@ -69,8 +73,11 @@ class MemosController < ApplicationController
       if @memo.save
         attach_content(@memo)
         enqueue_processing(@memo)
-        format.html { redirect_to @memo, notice: "Memo was successfully created." }
-        format.turbo_stream
+        format.html { redirect_to @memo, notice: "Memo was successfully created.", status: :see_other }
+        # New-memo page has no `#memos` target, so prepending a Turbo Stream
+        # there leaves the successfully submitted form on screen. Navigate to
+        # the created memo instead, matching the regular HTML response.
+        format.turbo_stream { redirect_to @memo, notice: "Memo was successfully created.", status: :see_other }
         format.json { head :created, location: @memo }
       else
         format.html { render :new, status: :unprocessable_entity }
@@ -79,29 +86,33 @@ class MemosController < ApplicationController
     end
   end
 
-  # Phase 5: minimal edit surface (title/category/summary/tags only -
-  # privacy_mode/content_type/attachments are not editable here, see
-  # PLAN.md decision 7). Doubles as the target for `bridge--sync`'s
-  # `pending_update` push (JSON format), and as a normal browser edit page
-  # (HTML format).
+  # Uses the same capture form as create. Privacy mode remains immutable here:
+  # mode changes require the explicit transfer workflow on the detail page.
+  # Cloud edits may replace text/links and append attachments; Private edits
+  # send only generated title/category/tags while native components update raw
+  # content in the device sandbox.
   def update
-    attrs = memo_update_params
-    # Browser edit form (edit.html.erb) submits a plain comma-separated
-    # `tags_csv` field rather than `memo[tags][]` array inputs (simpler
-    # UX for manual editing); `bridge--sync`'s native push already sends
-    # a proper `memo[tags][]` array (mirroring the local SQLite row) and
-    # doesn't set `tags_csv`, so this only kicks in for the human path.
+    attrs = memo_update_params.except(:id, :privacy_mode)
     if params[:tags_csv]
       attrs = attrs.merge(tags: params[:tags_csv].to_s.split(",").map(&:strip).reject(&:blank?))
     end
+    attrs = attrs.except(:summary, :text_content, :link_urls) if @memo.local?
+
+    @memo.assign_attributes(attrs)
+    @memo.link_urls = Array(@memo.link_urls).reject(&:blank?) if @memo.cloud?
+    content_changed = @memo.cloud? && cloud_content_changed?
+    @memo.content_type = inferred_content_type if content_changed
 
     respond_to do |format|
-      if @memo.update(attrs)
-        enqueue_embedding_refresh(@memo)
-        format.html { redirect_to @memo, notice: "Memo was successfully updated." }
+      if @memo.save
+        attach_content(@memo)
+        content_changed ? enqueue_processing(@memo) : enqueue_embedding_refresh(@memo)
+        format.html { redirect_to @memo, notice: "Memo was successfully updated.", status: :see_other }
+        format.turbo_stream { redirect_to @memo, notice: "Memo was successfully updated.", status: :see_other }
         format.json { head :no_content }
       else
         format.html { render :edit, status: :unprocessable_entity }
+        format.turbo_stream { render :edit, status: :unprocessable_entity }
         format.json { render json: @memo.errors, status: :unprocessable_entity }
       end
     end
@@ -149,13 +160,19 @@ class MemosController < ApplicationController
     )
   end
 
-  # Phase 5: deliberately narrower than `memo_params` - privacy_mode,
-  # content_type, text_content, and attachments are not editable via this
-  # action (see PLAN.md decision 7). Can't reintroduce the
-  # no_text_content_when_local/no_attachments_when_local violations by
-  # construction, since neither field is ever permitted here.
   def memo_update_params
-    params.expect(memo: [ :title, :category, :summary, tags: [] ])
+    params.expect(
+      memo: [ :id, :title, :category, :summary, :privacy_mode, :content_type, :text_content,
+        tags: [], link_urls: [] ]
+    )
+  end
+
+  def cloud_content_changed?
+    @memo.will_save_change_to_text_content? ||
+      @memo.will_save_change_to_link_urls? ||
+      params.dig(:memo, :audio).present? ||
+      Array(params.dig(:memo, :images)).any?(&:present?) ||
+      Array(params.dig(:memo, :documents)).any?(&:present?)
   end
 
   # Cloud-mode content_type inference (Phase 6 decision 5). Reads straight
@@ -168,9 +185,9 @@ class MemosController < ApplicationController
   # validation error, same as an explicitly blank submission always did).
   def inferred_content_type
     sources = []
-    sources << :voice if params.dig(:memo, :audio).present?
-    sources << :image if Array(params.dig(:memo, :images)).any?(&:present?)
-    sources << :document if Array(params.dig(:memo, :documents)).any?(&:present?)
+    sources << :voice if @memo.audio.attached? || params.dig(:memo, :audio).present?
+    sources << :image if @memo.images.attached? || Array(params.dig(:memo, :images)).any?(&:present?)
+    sources << :document if @memo.documents.attached? || Array(params.dig(:memo, :documents)).any?(&:present?)
     sources << :link if @memo.link_urls.present?
     sources << :text if @memo.text_content.present?
 

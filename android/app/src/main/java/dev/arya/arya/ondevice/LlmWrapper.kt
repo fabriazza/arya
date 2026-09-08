@@ -4,8 +4,10 @@ import android.content.Context
 import com.arm.aichat.AiChat
 import com.arm.aichat.InferenceEngine
 import com.arm.aichat.isModelLoaded
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.reduce
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.json.JSONObject
 import java.io.File
@@ -38,7 +40,10 @@ data class Categorization(
  * PLAN.md's Android LLM notes.
  */
 class LlmWrapper(private val context: Context) {
-    private suspend fun engine(): InferenceEngine {
+    private suspend fun engine(
+        onDownloadProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit,
+        onModelLoading: () -> Unit
+    ): InferenceEngine {
         val engine = AiChat.getInferenceEngine(context)
         val state = engine.state.first {
             it is InferenceEngine.State.Initialized || it.isModelLoaded
@@ -59,7 +64,12 @@ class LlmWrapper(private val context: Context) {
         // per-instance flag that can never be true on a fresh instance.
         if (!state.isModelLoaded) {
             val modelFile = File(ModelDownloader.modelsDir(context), "SmolLM2-360M-Instruct-Q4_K_M.gguf")
-            ModelDownloader.ensureDownloaded(MODEL_URL, modelFile)
+            // Bridge messages arrive on Main. Network and file I/O must not
+            // run there (Android throws NetworkOnMainThreadException).
+            withContext(Dispatchers.IO) {
+                ModelDownloader.ensureDownloaded(MODEL_URL, modelFile, onProgress = onDownloadProgress)
+            }
+            onModelLoading()
             engine.loadModel(modelFile.absolutePath)
             // Must be set immediately after loadModel - see InferenceEngine's
             // own "System prompt must be set RIGHT AFTER model loaded!"
@@ -83,8 +93,15 @@ class LlmWrapper(private val context: Context) {
     // attempt often doesn't on the next; 3 attempts keeps worst-case
     // latency bounded while making a fully-blank result rare in practice.
 
-    suspend fun categorize(text: String, imageDescription: String = ""): Categorization {
-        val engine = engine()
+    suspend fun categorize(
+        text: String,
+        imageDescription: String = "",
+        onDownloadProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit = { _, _ -> },
+        onModelLoading: () -> Unit = {},
+        onModelReady: () -> Unit = {}
+    ): Categorization {
+        val engine = engine(onDownloadProgress, onModelLoading)
+        onModelReady()
         val noteSection = if (imageDescription.isNotEmpty()) {
             "Note: \"$text\"\nImage content: \"$imageDescription\""
         } else {
@@ -93,7 +110,22 @@ class LlmWrapper(private val context: Context) {
         val prompt = """
             $noteSection
 
-            Categories: Work, Personal, Idea, Recipe, Travel, Note, Reminder, Other.
+            Choose one category by meaning:
+            - Personal: family, pets, home life, hobbies, personal moments
+            - Work: job, clients, meetings, workplace projects
+            - Idea: concepts or things to explore
+            - Recipe: food preparation or ingredients
+            - Travel: trips, destinations, hotels or transport
+            - Reminder: an action or deadline
+            - Note: factual notes that fit no category above
+            - Other: only when none applies
+
+            Write in the note's language. Produce 2-5 distinct lowercase topic tags;
+            never use the category name as a tag. Summarize the meaning briefly rather
+            than copying the note verbatim.
+
+            Example input: "Il mio gatto giocava felice in casa"
+            Example output: {"title":"Il gatto gioca in casa","category":"Personal","tags":["gatto","animali","casa"],"summary":"Un momento divertente con il gatto."}
 
             Respond with ONLY a JSON object, nothing else, in this exact shape. Every
             field is required and must be non-empty:
@@ -103,12 +135,18 @@ class LlmWrapper(private val context: Context) {
         var best: Categorization? = null
         repeat(MAX_CATEGORIZE_ATTEMPTS) {
             val response = engine.sendUserPrompt(prompt).reduce { accumulator, token -> accumulator + token }
-            val result = parseCategorization(response)
+            val result = CategorizationReliability.sanitize(
+                parseCategorization(response), text, imageDescription
+            )
             if (CategorizationReliability.isComplete(result)) return result
             best = CategorizationReliability.merge(best, result)
         }
 
-        return CategorizationReliability.fallbackCategorization(best, text, imageDescription)
+        return CategorizationReliability.sanitize(
+            CategorizationReliability.fallbackCategorization(best, text, imageDescription),
+            text,
+            imageDescription
+        )
     }
 
     private fun parseCategorization(response: String): Categorization {

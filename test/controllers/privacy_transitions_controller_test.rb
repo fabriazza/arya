@@ -29,6 +29,7 @@ class PrivacyTransitionsControllerTest < ActionDispatch::IntegrationTest
     memo.reload
     assert_equal "local", memo.privacy_mode
     assert_nil memo.text_content
+    assert_nil memo.summary
     assert_equal [], memo.link_urls
   end
 

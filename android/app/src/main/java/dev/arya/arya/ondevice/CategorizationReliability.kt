@@ -17,11 +17,56 @@ package dev.arya.arya.ondevice
  * category/summary.
  */
 object CategorizationReliability {
+    private val categoryKeywords = linkedMapOf(
+        "Recipe" to listOf("recipe", "ricetta", "ingredient", "cucin", "forno"),
+        "Travel" to listOf("travel", "trip", "viagg", "vacanz", "hotel", "volo"),
+        "Work" to listOf("work", "lavor", "meeting", "riunion", "client", "progett", "ufficio"),
+        "Reminder" to listOf("remind", "ricord", "scadenz", "appuntament", "todo"),
+        "Idea" to listOf("idea", "concept", "invent", "pensato"),
+        "Personal" to listOf("gatto", "gatti", "cat", "cane", "cani", "dog", "pet", "famigli", "casa")
+    )
+    private val allowedCategories = setOf("Work", "Personal", "Idea", "Recipe", "Travel", "Note", "Reminder", "Other")
+    private val tagStopWords = setOf(
+        "text", "note", "memo", "this", "that", "with", "from", "della", "delle", "degli", "dello",
+        "alla", "alle", "agli", "allo", "nella", "nelle", "negli", "nello", "sono", "come", "anche",
+        "mio", "mia", "miei", "mie", "che", "del", "dei", "una", "uno", "the", "and", "for"
+    )
+
     fun isComplete(categorization: Categorization): Boolean =
         categorization.title.isNotBlank() &&
             categorization.category.isNotBlank() &&
             categorization.tags.isNotEmpty() &&
             categorization.summary.isNotBlank()
+
+    /** Corrects common tiny-model failures: first-option category bias,
+     * repeated category-name tags, and empty tags. Explicit content signals
+     * win over a contradictory model category. */
+    fun sanitize(categorization: Categorization, text: String, imageDescription: String): Categorization {
+        val source = listOf(text, imageDescription).joinToString(" ").lowercase()
+        val inferredCategory = categoryKeywords.entries.firstOrNull { (_, words) ->
+            words.any(source::contains)
+        }?.key
+        val modelCategory = categorization.category.trim().takeIf(allowedCategories::contains) ?: "Other"
+        val category = inferredCategory ?: modelCategory
+        val tags = categorization.tags
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .filterNot { tag -> allowedCategories.any { it.equals(tag, ignoreCase = true) } }
+            .distinctBy(String::lowercase)
+            .take(5)
+            .ifEmpty { fallbackTags(source) }
+
+        return categorization.copy(category = category, tags = tags)
+    }
+
+    private fun fallbackTags(source: String): List<String> =
+        Regex("[\\p{L}\\p{N}]+")
+            .findAll(source)
+            .map { it.value.lowercase() }
+            .filter { it.length >= 3 && it !in tagStopWords }
+            .distinct()
+            .take(5)
+            .toList()
 
     /** Keeps whichever fields are non-empty so far across attempts - a
      * later attempt might fill in a field an earlier one left blank (or

@@ -97,7 +97,15 @@ class MemoTest < ActiveSupport::TestCase
     assert_includes memo.errors[:base].join, "must not store raw text content"
   end
 
-  test "cloud memo can have text_content" do
+  test "local memo is invalid if a generated summary is present" do
+    memo = memos(:local_voice)
+    memo.summary = "private source copied by model"
+
+    assert_not memo.valid?
+    assert_includes memo.errors[:base].join, "must not store generated summaries"
+  end
+
+  test "cloud memo can have text_content and summary" do
     memo = memos(:cloud_text)
     assert memo.valid?
   end

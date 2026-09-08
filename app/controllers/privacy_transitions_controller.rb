@@ -61,7 +61,7 @@ class PrivacyTransitionsController < ApplicationController
       memo.images.purge if memo.images.attached?
       memo.documents.purge if memo.documents.attached?
       memo.update!(
-        privacy_mode: :local, text_content: nil, link_urls: [], audio_url: nil,
+        privacy_mode: :local, text_content: nil, summary: nil, link_urls: [], audio_url: nil,
         image_urls: [], document_urls: [], embedding: nil, metadata: {},
         processing_status: :pending
       )

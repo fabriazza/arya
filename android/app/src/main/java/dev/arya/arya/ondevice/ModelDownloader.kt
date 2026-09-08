@@ -26,7 +26,12 @@ object ModelDownloader {
      * WhisperWrapper and LlmWrapper already do, via their own coroutine
      * scopes).
      */
-    fun ensureDownloaded(url: String, destination: File, expectedSha256: String? = null) {
+    fun ensureDownloaded(
+        url: String,
+        destination: File,
+        expectedSha256: String? = null,
+        onProgress: ((downloadedBytes: Long, totalBytes: Long) -> Unit)? = null
+    ) {
         if (destination.exists() && destination.length() > 0 &&
             (expectedSha256 == null || sha256(destination) == expectedSha256)) return
         destination.delete()
@@ -40,6 +45,10 @@ object ModelDownloader {
             check(connection.responseCode in 200..299) {
                 "Model download failed: HTTP ${connection.responseCode} for $url"
             }
+            val totalBytes = connection.contentLengthLong
+            var downloadedBytes = 0L
+            var lastReportedPercent = -1
+            onProgress?.invoke(0, totalBytes)
             connection.inputStream.use { input ->
                 tempFile.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
@@ -47,6 +56,19 @@ object ModelDownloader {
                         val read = input.read(buffer)
                         if (read == -1) break
                         output.write(buffer, 0, read)
+                        downloadedBytes += read
+
+                        // At most one bridge update per percentage point.
+                        // Avoid flooding WebView while copying 64 KiB chunks.
+                        val percent = if (totalBytes > 0) {
+                            ((downloadedBytes * 100) / totalBytes).toInt().coerceIn(0, 100)
+                        } else {
+                            -1
+                        }
+                        if (percent != lastReportedPercent) {
+                            lastReportedPercent = percent
+                            onProgress?.invoke(downloadedBytes, totalBytes)
+                        }
                     }
                 }
             }
@@ -54,6 +76,7 @@ object ModelDownloader {
                 check(sha256(tempFile) == expectedSha256) { "Model checksum mismatch for $url" }
             }
             check(tempFile.renameTo(destination)) { "Could not promote downloaded model" }
+            onProgress?.invoke(downloadedBytes, totalBytes)
         } finally {
             connection.disconnect()
             tempFile.delete()
