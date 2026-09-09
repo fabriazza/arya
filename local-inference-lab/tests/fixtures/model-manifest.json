@@ -1,0 +1,28 @@
+{
+  "schema_version": "model-manifest-v1",
+  "model_id": "smoke-model",
+  "source": {
+    "repository": "synthetic/test-only",
+    "revision": "fixture-v1"
+  },
+  "artifact": {
+    "url": "https://example.invalid/smoke.gguf",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "bytes": 1,
+    "architecture": "test",
+    "quantization": "NONE"
+  },
+  "runtime": {
+    "context_tokens": 512,
+    "output_tokens": 128
+  },
+  "prompt": {
+    "version": "smoke-prompt-v1",
+    "template": "test-only"
+  },
+  "license": {
+    "spdx": "CC0-1.0",
+    "redistribution": true,
+    "notice": "No model artifact exists; metadata fixture only."
+  }
+}

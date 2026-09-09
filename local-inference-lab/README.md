@@ -19,18 +19,30 @@ Read plans/local-inference-v2.md, inspect git status/log, and execute only Curre
 
 See [`requirements.md`](requirements.md) for locked requirements and benchmark protocol.
 
-## Planned layout
+## Layout
 
 ```text
 local-inference-lab/
-├── datasets/       # synthetic JSONL corpus; no user-derived content
-├── schemas/        # corpus, result, model-manifest, review schemas
-├── scripts/        # deterministic validation/scoring/report tools
-├── reports/        # concise aggregate reports safe for source control
-└── requirements.md # hardware, quality, performance, privacy rules
+├── datasets/            # coverage matrix and synthetic JSONL corpus
+├── schemas/             # corpus, output, result, model, report contracts
+├── scripts/score.py     # standard-library validator and deterministic scorer
+├── tests/               # synthetic smoke artifacts and unit tests
+├── reports/             # redacted aggregate reports safe for source control
+├── reviewer-workflow.md # human annotation/rating/freeze process
+└── requirements.md      # hardware, quality, performance, privacy rules
 ```
 
-Folders arrive in their assigned work packages. Do not create placeholder model artifacts.
+S1A includes only eight development smoke cases. Full 300-case generation belongs to S1B; review and freeze belong to S1C. Do not create placeholder model artifacts.
+
+## Validate smoke corpus and scorer
+
+```sh
+python3 local-inference-lab/scripts/score.py \
+  --corpus local-inference-lab/datasets/categorization-smoke-v1.jsonl
+python3 -m unittest discover -s local-inference-lab/tests -p 'test_*.py'
+```
+
+Scoring also requires `--results`, `--manifest`, and `--metadata` together. Output is aggregate-only and binds corpus/model/prompt identities. Human rubric scores supply title/tag/summary semantics; scorer deterministically aggregates them with fixed weights.
 
 ## Repository safety
 

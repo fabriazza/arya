@@ -150,11 +150,11 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 - [ ] Human reviewer approves/corrects every 60-case validation and 60-case final-test annotation. Development set may evolve during prompt/runtime work; validation and test sets freeze after review, with content hash/version recorded before candidate comparison.
 - [ ] Keep final-test inputs/annotations out of prompt tuning, fine-tuning, and candidate selection; open them only for final winner confirmation. Validation drives selection; final test confirms once.
 - [ ] Use synthetic inputs and cloud-generated draft annotations where useful, but treat generated annotations only as drafts until required human review completes.
-- [ ] Define expected category plus human-scored title/tag/summary rubric; avoid brittle exact-string scoring.
-- [ ] Add deterministic evaluator for schema validity, completeness, allowed category, category macro-F1, language preservation, duplicate/category tags, summary faithfulness, and hallucination flags.
-- [ ] Build balanced composite from category correctness, title usefulness, tag usefulness, summary faithfulness, and language preservation; treat schema/privacy/crash/hallucination checks as non-compensating gates rather than score components.
-- [ ] Add performance collection for model size, cold load, warm p50/p95, peak RSS, generated tokens, and thermal/battery observations.
-- [ ] Ensure fixtures and reports contain no private user content.
+- [x] Define expected category plus human-scored title/tag/summary rubric; avoid brittle exact-string scoring.
+- [x] Add deterministic evaluator for schema validity, completeness, allowed category, category macro-F1, language preservation, duplicate/category tags, summary faithfulness, and hallucination flags.
+- [x] Build balanced composite from category correctness, title usefulness, tag usefulness, summary faithfulness, and language preservation; treat schema/privacy/crash/hallucination checks as non-compensating gates rather than score components.
+- [x] Add performance collection for model size, cold load, warm p50/p95, peak RSS, generated tokens, and thermal/battery observations.
+- [x] Ensure fixtures and reports contain no private user content.
 
 ### 2. Establish corrected SmolLM2 baseline
 - [ ] Add Android native reset operation that clears request chat/KV/sampler state while preserving loaded model; rebuild/cache system prefix deterministically, then call reset before every memo and retry. Add public operation through `InferenceEngine`/`InferenceEngineImpl` and JNI.
@@ -271,7 +271,7 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 
 ## Current checkpoint
 
-`S1A — Corpus framework`. Read S0 requirements, then implement corpus/result/model/report schemas, explicit coverage matrix, deterministic scorer skeleton, reviewer workflow, and small synthetic fixture smoke set. Run schema/scorer tests, update checkpoint to `S1B`, commit, push, and stop. Do not generate full 300-case corpus in S1A.
+`S1B — Corpus generation`. Generate exactly 180 development, 60 validation, and 60 sealed-test synthetic drafts from `coverage-matrix-v1.json`; validate IDs, split/locale/source/challenge balance, schema, uniqueness, and non-user-derived provenance. Keep validation/test review state as draft. Do not review, freeze, benchmark, tune prompts, or begin S1C/S2 work. Run corpus/scorer tests, update checkpoint to `S1C`, commit, push, and stop.
 
 ## Implementation log
 
@@ -283,6 +283,15 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 - Decisions or deviations: numeric memory/thermal gates cannot be honest before corrected baseline, so protocol is locked now and numeric limits remain S2D work.
 - Push status: pending commit/push at session end.
 - Next checkpoint: S1A corpus framework.
+
+### S1A — 2026-09-09 — `local-inference: corpus framework` (resolve SHA via branch log)
+- Scope completed: strict corpus/output/result/model/report schemas; 30-cell bilingual coverage matrix; human review/rating/freeze workflow; standard-library validator and deterministic aggregate scorer; eight-case synthetic smoke set.
+- Files changed: plan and `local-inference-lab/{README.md,datasets,reports,reviewer-workflow.md,schemas,scripts,tests}`.
+- Verification commands/results: corpus-only validation passed for 8 cases; 5 scorer/schema/coverage tests passed; full smoke score emitted; `git diff --check` passed.
+- Benchmark artifact/report: none. Smoke model/device/results are synthetic test fixtures and not benchmark evidence.
+- Decisions or deviations: title/tag/summary semantics use explicit human rubric ratings; deterministic scorer aggregates ratings and objective category/language checks rather than brittle lexical matching. Full 300-case generation remains S1B.
+- Push status: pending commit/push at session end.
+- Next checkpoint: S1B corpus generation.
 
 Append future entry per completed work package:
 

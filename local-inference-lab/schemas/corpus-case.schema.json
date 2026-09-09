@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arya.dev/schemas/local-inference/corpus-case-v1.json",
+  "title": "Arya synthetic categorization corpus case v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "split", "locale", "source_types", "coverage", "input", "expected", "review", "provenance"],
+  "properties": {
+    "schema_version": { "const": "corpus-case-v1" },
+    "id": { "type": "string", "pattern": "^cat-v1-(dev|val|test)-(en|it)-[0-9]{3}$" },
+    "split": { "enum": ["development", "validation", "test"] },
+    "locale": { "enum": ["en", "it"] },
+    "source_types": {
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "enum": ["typed_note", "noisy_stt", "ocr", "document", "link", "image_description"] }
+    },
+    "coverage": {
+      "type": "object", "additionalProperties": false,
+      "required": ["matrix_cell", "challenges"],
+      "properties": {
+        "matrix_cell": { "type": "string", "minLength": 1 },
+        "challenges": {
+          "type": "array", "uniqueItems": true,
+          "items": { "enum": ["ambiguity", "long_input", "adversarial_prompt", "low_information", "category_boundary", "noisy_input", "mixed_input"] }
+        }
+      }
+    },
+    "input": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "text": { "type": "string" }, "transcript": { "type": "string" },
+        "ocr_text": { "type": "string" }, "document_text": { "type": "string" },
+        "url": { "type": "string" }, "link_text": { "type": "string" },
+        "image_description": { "type": "string" }
+      }
+    },
+    "expected": {
+      "type": "object", "additionalProperties": false,
+      "required": ["category", "title_concepts", "tag_concepts", "summary_facts", "forbidden_hallucinations"],
+      "properties": {
+        "category": { "enum": ["Work", "Personal", "Idea", "Recipe", "Travel", "Note", "Reminder", "Other"] },
+        "title_concepts": { "$ref": "#/$defs/nonEmptyStrings" },
+        "tag_concepts": { "$ref": "#/$defs/nonEmptyStrings" },
+        "summary_facts": { "$ref": "#/$defs/nonEmptyStrings" },
+        "forbidden_hallucinations": { "$ref": "#/$defs/nonEmptyStrings" }
+      }
+    },
+    "review": {
+      "type": "object", "additionalProperties": false,
+      "required": ["state", "reviewer", "reviewed_at", "notes"],
+      "properties": {
+        "state": { "enum": ["draft", "approved", "frozen"] },
+        "reviewer": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"], "format": "date-time" },
+        "notes": { "type": "string" }
+      }
+    },
+    "provenance": {
+      "type": "object", "additionalProperties": false,
+      "required": ["kind", "generator", "user_derived"],
+      "properties": {
+        "kind": { "const": "synthetic" }, "generator": { "type": "string", "minLength": 1 },
+        "user_derived": { "const": false }
+      }
+    }
+  },
+  "$defs": {
+    "nonEmptyStrings": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+  }
+}
