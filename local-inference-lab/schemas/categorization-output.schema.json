@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arya.dev/schemas/local-inference/categorization-output-v1.json",
+  "title": "Arya categorization output v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "category", "tags", "summary"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1 },
+    "category": { "enum": ["Work", "Personal", "Idea", "Recipe", "Travel", "Note", "Reminder", "Other"] },
+    "tags": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "summary": { "type": "string", "minLength": 1 }
+  }
+}
