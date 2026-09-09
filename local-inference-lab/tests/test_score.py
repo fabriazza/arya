@@ -41,6 +41,25 @@ class ScoreTests(unittest.TestCase):
         for locale in ("en", "it"):
             self.assertEqual(150, sum(sum(cell["targets"].values()) for cell in matrix["cells"] if cell["locale"] == locale))
 
+    def test_full_draft_corpus_matches_matrix_and_stable_ids(self):
+        cases = score.load_jsonl(LAB / "datasets" / "categorization-v1.jsonl")
+        matrix = score.load_json(LAB / "datasets" / "coverage-matrix-v1.json")
+        score.validate_corpus(cases)
+        score.validate_coverage(cases, matrix)
+        self.assertEqual(300, len(cases))
+        self.assertTrue(all(case["review"]["state"] == "draft" for case in cases))
+        category_counts = {category: sum(case["expected"]["category"] == category for case in cases) for category in score.schema("categorization-output.schema.json")["properties"]["category"]["enum"]}
+        self.assertTrue(all(count >= 25 for count in category_counts.values()))
+        for case in cases:
+            content = " ".join(case["input"].values()).casefold()
+            self.assertTrue(all(concept.casefold() in content for concept in case["expected"]["title_concepts"]))
+            self.assertTrue(all(concept.casefold() in content for concept in case["expected"]["tag_concepts"]))
+        for split, short, count in (("development", "dev", 90), ("validation", "val", 30), ("test", "test", 30)):
+            for locale in ("en", "it"):
+                actual = {case["id"] for case in cases if case["split"] == split and case["locale"] == locale}
+                expected = {f"cat-v1-{short}-{locale}-{index:03d}" for index in range(1, count + 1)}
+                self.assertEqual(expected, actual)
+
     def test_score_is_deterministic_and_redacted(self):
         first = score.score(self.cases, self.results, self.manifest, self.metadata, self.corpus_path)
         second = score.score(self.cases, self.results, self.manifest, self.metadata, self.corpus_path)

@@ -32,13 +32,14 @@ local-inference-lab/
 └── requirements.md      # hardware, quality, performance, privacy rules
 ```
 
-S1A includes only eight development smoke cases. Full 300-case generation belongs to S1B; review and freeze belong to S1C. Do not create placeholder model artifacts.
+S1A smoke fixtures remain for tooling tests. S1B adds 300 synthetic draft cases from fixed matrix: 180 development, 60 validation, 60 sealed test. Human approval/correction and freeze belong only to S1C. Do not treat drafts as benchmark truth or create placeholder model artifacts.
 
-## Validate smoke corpus and scorer
+## Validate corpus and scorer
 
 ```sh
 python3 local-inference-lab/scripts/score.py \
-  --corpus local-inference-lab/datasets/categorization-smoke-v1.jsonl
+  --corpus local-inference-lab/datasets/categorization-v1.jsonl \
+  --coverage-matrix local-inference-lab/datasets/coverage-matrix-v1.json
 python3 -m unittest discover -s local-inference-lab/tests -p 'test_*.py'
 ```
 

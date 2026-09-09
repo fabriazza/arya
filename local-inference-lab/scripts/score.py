@@ -9,6 +9,7 @@ import json
 import math
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -140,6 +141,46 @@ def validate_corpus(cases: list[dict[str, Any]]) -> None:
             raise ValidationError(f"corpus[{index}].review: approved/frozen case needs reviewer and timestamp")
 
 
+def validate_coverage(cases: list[dict[str, Any]], matrix: dict[str, Any]) -> None:
+    cells = {cell["id"]: cell for cell in matrix["cells"]}
+    if len(cells) != len(matrix["cells"]):
+        raise ValidationError("coverage matrix: duplicate cell IDs")
+    expected = Counter()
+    for cell in cells.values():
+        for split, count in cell["targets"].items():
+            expected[(cell["id"], split)] = count
+    actual = Counter()
+    normalized_inputs: set[str] = set()
+    source_fields = {
+        "typed_note": {"text"}, "noisy_stt": {"transcript"}, "ocr": {"ocr_text"},
+        "document": {"document_text"}, "link": {"url", "link_text"},
+        "image_description": {"image_description"},
+    }
+    for index, case in enumerate(cases):
+        cell_id = case["coverage"]["matrix_cell"]
+        if cell_id not in cells:
+            raise ValidationError(f"corpus[{index}].coverage.matrix_cell: unknown cell {cell_id}")
+        cell = cells[cell_id]
+        if case["locale"] != cell["locale"] or case["source_types"] != cell["source_types"] or case["coverage"]["challenges"] != cell["challenges"]:
+            raise ValidationError(f"corpus[{index}]: locale/source/challenges disagree with coverage cell")
+        required_fields = set().union(*(source_fields[source] for source in case["source_types"]))
+        if set(case["input"]) != required_fields:
+            raise ValidationError(f"corpus[{index}].input: fields disagree with source types")
+        normalized = " ".join(" ".join(str(value).casefold().split()) for value in case["input"].values())
+        if normalized in normalized_inputs:
+            raise ValidationError(f"corpus[{index}].input: duplicate normalized input")
+        normalized_inputs.add(normalized)
+        if case["provenance"]["user_derived"] or case["provenance"]["kind"] != "synthetic":
+            raise ValidationError(f"corpus[{index}].provenance: corpus must be synthetic and non-user-derived")
+        actual[(cell_id, case["split"])] += 1
+    if actual != expected:
+        missing = expected - actual
+        excess = actual - expected
+        raise ValidationError(f"corpus coverage mismatch: missing={dict(missing)}, excess={dict(excess)}")
+    if len(cases) != matrix["total_cases"]:
+        raise ValidationError(f"corpus coverage mismatch: expected {matrix['total_cases']} total cases")
+
+
 def validate_results(results: list[dict[str, Any]], cases: list[dict[str, Any]], manifest: dict[str, Any]) -> None:
     contract = schema("inference-result.schema.json")
     case_ids = {case["id"] for case in cases}
@@ -253,6 +294,7 @@ def score(cases: list[dict[str, Any]], results: list[dict[str, Any]], manifest: 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--corpus", required=True, type=Path)
+    parser.add_argument("--coverage-matrix", type=Path)
     parser.add_argument("--results", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--metadata", type=Path)
@@ -265,6 +307,8 @@ def main() -> int:
     try:
         cases = load_jsonl(args.corpus)
         validate_corpus(cases)
+        if args.coverage_matrix:
+            validate_coverage(cases, load_json(args.coverage_matrix))
         scoring_args = [args.results, args.manifest, args.metadata]
         if any(scoring_args) and not all(scoring_args):
             raise ValidationError("--results, --manifest, and --metadata must be supplied together")

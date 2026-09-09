@@ -144,12 +144,12 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 - [x] Use developer flag → internal test → opt-in pre-release test → release-default progression. Keep corrected SmolLM2 as rollback during development; no production-user migration exists yet.
 
 ### 1. Evaluation foundation
-- [ ] AI coding assistant creates all 300 synthetic, non-user-derived examples and initial annotations: 180 development/calibration, 60 validation, and 60 final test examples, balanced across English/Italian and content-source classes.
-- [ ] Generate examples from explicit coverage matrix rather than free-form bulk generation, preventing one style/template from dominating. Cover typed notes, noisy STT, OCR, documents, links, image descriptions, mixed input, ambiguity, long input, adversarial prompt-like content, empty/low-information content, and category boundary cases.
-- [ ] Store each case with stable ID, split, locale, source type(s), input fields, expected category, acceptable title/tag concepts, factual summary points, forbidden hallucinations, and review state. Never include real private memo content.
+- [x] AI coding assistant creates all 300 synthetic, non-user-derived examples and initial annotations: 180 development/calibration, 60 validation, and 60 final test examples, balanced across English/Italian and content-source classes.
+- [x] Generate examples from explicit coverage matrix rather than free-form bulk generation, preventing one style/template from dominating. Cover typed notes, noisy STT, OCR, documents, links, image descriptions, mixed input, ambiguity, long input, adversarial prompt-like content, empty/low-information content, and category boundary cases.
+- [x] Store each case with stable ID, split, locale, source type(s), input fields, expected category, acceptable title/tag concepts, factual summary points, forbidden hallucinations, and review state. Never include real private memo content.
 - [ ] Human reviewer approves/corrects every 60-case validation and 60-case final-test annotation. Development set may evolve during prompt/runtime work; validation and test sets freeze after review, with content hash/version recorded before candidate comparison.
 - [ ] Keep final-test inputs/annotations out of prompt tuning, fine-tuning, and candidate selection; open them only for final winner confirmation. Validation drives selection; final test confirms once.
-- [ ] Use synthetic inputs and cloud-generated draft annotations where useful, but treat generated annotations only as drafts until required human review completes.
+- [x] Use synthetic inputs and cloud-generated draft annotations where useful, but treat generated annotations only as drafts until required human review completes.
 - [x] Define expected category plus human-scored title/tag/summary rubric; avoid brittle exact-string scoring.
 - [x] Add deterministic evaluator for schema validity, completeness, allowed category, category macro-F1, language preservation, duplicate/category tags, summary faithfulness, and hallucination flags.
 - [x] Build balanced composite from category correctness, title usefulness, tag usefulness, summary faithfulness, and language preservation; treat schema/privacy/crash/hallucination checks as non-compensating gates rather than score components.
@@ -271,7 +271,7 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 
 ## Current checkpoint
 
-`S1B — Corpus generation`. Generate exactly 180 development, 60 validation, and 60 sealed-test synthetic drafts from `coverage-matrix-v1.json`; validate IDs, split/locale/source/challenge balance, schema, uniqueness, and non-user-derived provenance. Keep validation/test review state as draft. Do not review, freeze, benchmark, tune prompts, or begin S1C/S2 work. Run corpus/scorer tests, update checkpoint to `S1C`, commit, push, and stop.
+`S1C — Human review/freeze`. Await human-reviewed corrections for all 60 validation and 60 test drafts; AI must not self-approve them. Once supplied, incorporate corrections, verify every validation/test case has reviewer metadata, freeze stable ordering and split SHA-256 hashes, lock score configuration/version, run corpus/scorer tests, commit, push, and stop. Do not benchmark, tune prompts/models, inspect candidate outputs, or begin S2 work.
 
 ## Implementation log
 
@@ -292,6 +292,15 @@ Every checkpoint must leave repository buildable. Experimental candidate failure
 - Decisions or deviations: title/tag/summary semantics use explicit human rubric ratings; deterministic scorer aggregates ratings and objective category/language checks rather than brittle lexical matching. Full 300-case generation remains S1B.
 - Push status: pending commit/push at session end.
 - Next checkpoint: S1B corpus generation.
+
+### S1B — 2026-09-09 — `local-inference: generate evaluation corpus` (resolve SHA via branch log)
+- Scope completed: generated 300 synthetic annotated drafts from 30 matrix cells: 180 development, 60 validation, 60 test; balanced 150 English/150 Italian and all six single-source plus mixed-source classes; all review states remain draft.
+- Files changed: plan; full corpus; deterministic draft generator; matrix-aware validation/tests; lab dataset/schema documentation.
+- Verification commands/results: deterministic regeneration SHA-256 `abe842e196c71b29d4043c7cc81b0c18a35618784597bec3162c253682c894e5`; 300-case schema/matrix/ID/source/challenge/provenance/uniqueness validation passed; 6 tests passed; `git diff --check` passed.
+- Benchmark artifact/report: none. Corpus remains unreviewed draft and is not benchmark evidence.
+- Decisions or deviations: low-information cells intentionally use `Other`; adversarial instructions never coincide with expected `Work`; generator remains reproducibility aid but must not overwrite S1C human corrections.
+- Push status: pending commit/push at session end.
+- Next checkpoint: S1C human review/freeze; blocked until human-reviewed validation/test corrections are supplied.
 
 Append future entry per completed work package:
 
