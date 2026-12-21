@@ -21,7 +21,7 @@ class ImageAnalyzer
       .with_schema(ImageAnalysisSchema)
       .ask(PROMPT, with: image)
 
-    parsed = response.content
+    parsed = response.parsed
     %w[ocr_text description].each do |key|
       raise ImageAnalysisError, "response missing \"#{key}\": #{parsed.inspect}" unless parsed.is_a?(Hash) && parsed.key?(key)
     end

@@ -13,12 +13,11 @@
 # memo `processing_status: failed` with the error in `metadata["error"]`
 # instead of crashing the request or the job runner.
 RubyLLM.configure do |config|
-  # Opt into the new (non-deprecated) acts_as API. We don't use acts_as_chat/
-  # acts_as_message/etc. today, but this silences the legacy-API deprecation
-  # warning and avoids a breaking surprise on RubyLLM 2.0.0.
-  config.use_new_acts_as = true
-
   config.openai_api_key = ENV["OPENAI_API_KEY"]
+
+  # RubyLLM 2.0 defaults OpenAI to the Responses API; keep the Chat
+  # Completions endpoint this app was built and tested against.
+  config.openai_protocol = :chat_completions
 
   config.default_model = "gpt-4o-mini"
   config.default_embedding_model = "text-embedding-3-small"

@@ -1,4 +1,4 @@
-require "ruby_llm/schema"
+require "schematist"
 
 # Structured output schema for cloud-mode image analysis (spec section
 # 5.D, Phase 6 decisions 2 + 7): a single vision-capable RubyLLM call
@@ -14,7 +14,7 @@ require "ruby_llm/schema"
 #                    PLAN.md Phase 6 decision 7 for the full rationale
 #                    (a photo of a cat has no OCR text at all, but should
 #                    still be categorized/searchable by what it shows).
-class ImageAnalysisSchema < RubyLLM::Schema
+class ImageAnalysisSchema < Schematist::Schema
   string :ocr_text, description: "Any legible text visible in the image, verbatim. Empty string if none."
   string :description, description: "One-sentence description of what the image depicts (subject, scene, objects) - not a transcription of any text in it."
 end

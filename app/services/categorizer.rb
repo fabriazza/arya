@@ -21,9 +21,9 @@ class Categorizer
       .with_schema(CategorizationSchema)
       .ask(prompt_for(text))
 
-    # RubyLLM parses schema-constrained JSON responses for us (response.content
-    # is already a Hash with string keys), see RubyLLM::Chat#normalize_schema_response.
-    parsed = response.content
+    # RubyLLM 2.0 returns the raw JSON string in response.content;
+    # response.parsed gives us the Hash with string keys.
+    parsed = response.parsed
     RESULT_KEYS.each do |key|
       raise CategorizationError, "response missing \"#{key}\": #{parsed.inspect}" unless parsed.is_a?(Hash) && parsed.key?(key)
     end
