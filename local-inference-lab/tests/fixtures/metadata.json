@@ -1,0 +1,17 @@
+{
+  "app_commit": "0000000",
+  "runtime_id": "smoke-runtime-v1",
+  "corpus_version": "categorization-smoke-v1",
+  "split": "development",
+  "device": {
+    "platform": "android",
+    "model": "synthetic-device",
+    "os": "test",
+    "architecture": "arm64-v8a",
+    "ram_bytes": 6442450944,
+    "build": "synthetic/test",
+    "power_saving": false,
+    "charging": false,
+    "thermal_start": "nominal"
+  }
+}

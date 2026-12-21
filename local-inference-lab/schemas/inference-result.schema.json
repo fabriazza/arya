@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arya.dev/schemas/local-inference/inference-result-v1.json",
+  "title": "Arya per-case inference result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "case_id", "model_id", "model_sha256", "runtime_id", "prompt_version", "output", "metrics", "execution", "evaluation"],
+  "properties": {
+    "schema_version": { "const": "inference-result-v1" },
+    "case_id": { "type": "string", "minLength": 1 }, "model_id": { "type": "string", "minLength": 1 },
+    "model_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }, "runtime_id": { "type": "string", "minLength": 1 },
+    "prompt_version": { "type": "string", "minLength": 1 },
+    "output": { "$ref": "categorization-output.schema.json" },
+    "metrics": {
+      "type": "object", "additionalProperties": false,
+      "required": ["warm", "latency_ms", "input_tokens", "generated_tokens", "resident_baseline_bytes", "peak_rss_bytes", "thermal_before", "thermal_after", "power_saving", "cold_path"],
+      "properties": {
+        "warm": { "type": "boolean" }, "latency_ms": { "type": "number", "minimum": 0 },
+        "input_tokens": { "type": "integer", "minimum": 0 }, "generated_tokens": { "type": "integer", "minimum": 0 },
+        "resident_baseline_bytes": { "type": "integer", "minimum": 0 }, "peak_rss_bytes": { "type": "integer", "minimum": 0 },
+        "thermal_before": { "enum": ["nominal", "fair", "serious", "critical", "unknown"] },
+        "thermal_after": { "enum": ["nominal", "fair", "serious", "critical", "unknown"] },
+        "power_saving": { "type": "boolean" },
+        "cold_path": {
+          "type": ["object", "null"], "additionalProperties": false,
+          "required": ["download_bytes", "download_ms", "checksum_ms", "model_load_ms", "first_request_ms"],
+          "properties": {
+            "download_bytes": { "type": "integer", "minimum": 0 }, "download_ms": { "type": "number", "minimum": 0 },
+            "checksum_ms": { "type": "number", "minimum": 0 }, "model_load_ms": { "type": "number", "minimum": 0 },
+            "first_request_ms": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object", "additionalProperties": false, "required": ["retries", "fallback", "error"],
+      "properties": { "retries": { "type": "integer", "minimum": 0 }, "fallback": { "type": "boolean" }, "error": { "type": ["string", "null"] } }
+    },
+    "evaluation": {
+      "type": "object", "additionalProperties": false,
+      "required": ["output_locale", "title_score", "tags_score", "summary_score", "hallucination", "reviewer"],
+      "properties": {
+        "output_locale": { "enum": ["en", "it", "other"] },
+        "title_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "tags_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "summary_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "hallucination": { "type": "boolean" }, "reviewer": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
