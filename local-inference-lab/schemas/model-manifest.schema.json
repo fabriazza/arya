@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://arya.dev/schemas/local-inference/model-manifest-v1.json",
+  "title": "Arya local inference model manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "model_id", "source", "artifact", "runtime", "prompt", "license"],
+  "properties": {
+    "schema_version": { "const": "model-manifest-v1" },
+    "model_id": { "type": "string", "minLength": 1 },
+    "source": {
+      "type": "object", "additionalProperties": false, "required": ["repository", "revision"],
+      "properties": { "repository": { "type": "string", "minLength": 1 }, "revision": { "type": "string", "minLength": 1 } }
+    },
+    "artifact": {
+      "type": "object", "additionalProperties": false, "required": ["url", "sha256", "bytes", "architecture", "quantization"],
+      "properties": {
+        "url": { "type": "string", "minLength": 1 }, "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "bytes": { "type": "integer", "minimum": 1 }, "architecture": { "type": "string", "minLength": 1 },
+        "quantization": { "type": "string", "minLength": 1 }
+      }
+    },
+    "runtime": {
+      "type": "object", "additionalProperties": false, "required": ["context_tokens", "output_tokens"],
+      "properties": { "context_tokens": { "type": "integer", "minimum": 1 }, "output_tokens": { "type": "integer", "minimum": 1 } }
+    },
+    "prompt": {
+      "type": "object", "additionalProperties": false, "required": ["version", "template"],
+      "properties": { "version": { "type": "string", "minLength": 1 }, "template": { "type": "string", "minLength": 1 } }
+    },
+    "license": {
+      "type": "object", "additionalProperties": false, "required": ["spdx", "redistribution", "notice"],
+      "properties": { "spdx": { "type": "string", "minLength": 1 }, "redistribution": { "type": "boolean" }, "notice": { "type": "string" } }
+    }
+  }
+}

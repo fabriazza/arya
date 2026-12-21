@@ -1,0 +1,14 @@
+# Model artifacts and interrupted downloads
+models/
+*.gguf
+*.part
+
+# Never commit private/ad-hoc evaluation material or raw device captures
+private/
+raw-results/
+raw-logs/
+
+# Generated scratch/caches
+.tmp/
+__pycache__/
+*.pyc

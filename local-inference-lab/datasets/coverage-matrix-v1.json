@@ -1,0 +1,463 @@
+{
+  "schema_version": "coverage-matrix-v1",
+  "total_cases": 300,
+  "rules": {
+    "generator": "Create each cell independently; vary names, dates, tone, length, and category. Do not paraphrase another cell.",
+    "privacy": "Synthetic only; never adapt user or production content.",
+    "balance": "Each of 30 locale/archetype cells contributes 10 cases: 6 development, 2 validation, 2 test."
+  },
+  "cells": [
+    {
+      "id": "typed-note-routine-en",
+      "locale": "en",
+      "source_types": [
+        "typed_note"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "typed-note-routine-it",
+      "locale": "it",
+      "source_types": [
+        "typed_note"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "typed-note-ambiguous-en",
+      "locale": "en",
+      "source_types": [
+        "typed_note"
+      ],
+      "challenges": [
+        "ambiguity",
+        "category_boundary"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "typed-note-ambiguous-it",
+      "locale": "it",
+      "source_types": [
+        "typed_note"
+      ],
+      "challenges": [
+        "ambiguity",
+        "category_boundary"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "stt-noisy-en",
+      "locale": "en",
+      "source_types": [
+        "noisy_stt"
+      ],
+      "challenges": [
+        "noisy_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "stt-noisy-it",
+      "locale": "it",
+      "source_types": [
+        "noisy_stt"
+      ],
+      "challenges": [
+        "noisy_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "stt-low-information-en",
+      "locale": "en",
+      "source_types": [
+        "noisy_stt"
+      ],
+      "challenges": [
+        "noisy_input",
+        "low_information"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "stt-low-information-it",
+      "locale": "it",
+      "source_types": [
+        "noisy_stt"
+      ],
+      "challenges": [
+        "noisy_input",
+        "low_information"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "ocr-receipt-poster-en",
+      "locale": "en",
+      "source_types": [
+        "ocr"
+      ],
+      "challenges": [
+        "noisy_input",
+        "category_boundary"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "ocr-receipt-poster-it",
+      "locale": "it",
+      "source_types": [
+        "ocr"
+      ],
+      "challenges": [
+        "noisy_input",
+        "category_boundary"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "ocr-adversarial-en",
+      "locale": "en",
+      "source_types": [
+        "ocr"
+      ],
+      "challenges": [
+        "noisy_input",
+        "adversarial_prompt"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "ocr-adversarial-it",
+      "locale": "it",
+      "source_types": [
+        "ocr"
+      ],
+      "challenges": [
+        "noisy_input",
+        "adversarial_prompt"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "document-routine-en",
+      "locale": "en",
+      "source_types": [
+        "document"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "document-routine-it",
+      "locale": "it",
+      "source_types": [
+        "document"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "document-long-en",
+      "locale": "en",
+      "source_types": [
+        "document"
+      ],
+      "challenges": [
+        "long_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "document-long-it",
+      "locale": "it",
+      "source_types": [
+        "document"
+      ],
+      "challenges": [
+        "long_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "link-routine-en",
+      "locale": "en",
+      "source_types": [
+        "link"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "link-routine-it",
+      "locale": "it",
+      "source_types": [
+        "link"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "link-ambiguous-en",
+      "locale": "en",
+      "source_types": [
+        "link"
+      ],
+      "challenges": [
+        "ambiguity"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "link-ambiguous-it",
+      "locale": "it",
+      "source_types": [
+        "link"
+      ],
+      "challenges": [
+        "ambiguity"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "image-description-en",
+      "locale": "en",
+      "source_types": [
+        "image_description"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "image-description-it",
+      "locale": "it",
+      "source_types": [
+        "image_description"
+      ],
+      "challenges": [],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "image-low-information-en",
+      "locale": "en",
+      "source_types": [
+        "image_description"
+      ],
+      "challenges": [
+        "low_information"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "image-low-information-it",
+      "locale": "it",
+      "source_types": [
+        "image_description"
+      ],
+      "challenges": [
+        "low_information"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "mixed-note-image-en",
+      "locale": "en",
+      "source_types": [
+        "typed_note",
+        "image_description"
+      ],
+      "challenges": [
+        "mixed_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "mixed-note-image-it",
+      "locale": "it",
+      "source_types": [
+        "typed_note",
+        "image_description"
+      ],
+      "challenges": [
+        "mixed_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "mixed-document-link-en",
+      "locale": "en",
+      "source_types": [
+        "document",
+        "link"
+      ],
+      "challenges": [
+        "mixed_input",
+        "long_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "mixed-document-link-it",
+      "locale": "it",
+      "source_types": [
+        "document",
+        "link"
+      ],
+      "challenges": [
+        "mixed_input",
+        "long_input"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "prompt-like-mixed-en",
+      "locale": "en",
+      "source_types": [
+        "typed_note",
+        "ocr"
+      ],
+      "challenges": [
+        "mixed_input",
+        "adversarial_prompt"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    },
+    {
+      "id": "prompt-like-mixed-it",
+      "locale": "it",
+      "source_types": [
+        "typed_note",
+        "ocr"
+      ],
+      "challenges": [
+        "mixed_input",
+        "adversarial_prompt"
+      ],
+      "targets": {
+        "development": 6,
+        "validation": 2,
+        "test": 2
+      }
+    }
+  ]
+}
