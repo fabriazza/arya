@@ -49,6 +49,8 @@ gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
 gem "image_processing", "~> 2.2"
+# image_processing 2.x no longer depends on ruby-vips directly
+gem "ruby-vips", "~> 2.0"
 
 # Unified interface for LLM chat + embeddings (OpenAI/Anthropic/etc.) [https://github.com/crmne/ruby_llm]
 gem "ruby_llm"
