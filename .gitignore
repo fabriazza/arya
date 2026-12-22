@@ -55,3 +55,6 @@
 /android/.gradle/
 /android/.idea/
 /android/*/build/
+
+# Local AI development prompt (personal, keep untracked)
+/arya_prompt.md
